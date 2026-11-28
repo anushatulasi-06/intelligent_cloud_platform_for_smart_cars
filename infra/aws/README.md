@@ -44,8 +44,9 @@ Preparing that packet does not authorize AWS actions or credit use.
 
 The required 25-alert follow-up is documented in [historical import](HISTORICAL_IMPORT.md),
 with [sanitized local production results](evidence/historical-local-nov24.json). Its historical
-audio, five new replay scenarios, and real backup/restore passed locally; an actual AWS run
-and full walkthrough recording have not been completed. The earlier reviewed `cd5b022`
+audio, five new replay scenarios, and real backup/restore passed locally. A verified local
+captioned walkthrough was completed November 28; an actual EC2/SES run and cloud recording
+remain uncompleted. The earlier reviewed `cd5b022`
 baseline is merged into main; the historical follow-up remains on the review branch.
 
 ## Account plan and resource sizing
@@ -176,8 +177,11 @@ production refresh/backup/restore. The first refresh rewrote four eligible demo 
 second preserved the replay car, six new/non-seed alerts and 80 replay positions. All 25
 historical IDs/audio/F13 metadata/classifications remained intact. See the current
 [readiness checklist](AWS_TEST_READINESS.md) and [sanitized results](evidence/local-refresh-nov28.json).
-Actual AWS integrations and a full walkthrough recording are still pending. The older dated
-checkpoints below remain historical evidence.
+The full local rehearsal also passed (232.28 seconds, 26 scenes, eight audible plays), with
+historical verification after filming and cleanup confirmed. Its backup UI is explicitly
+simulated; real restore proof comes from the separate production run. Actual AWS integrations
+and the required EC2 walkthrough recording are still pending. The older dated checkpoints
+below remain historical evidence.
 
 ```bash
 python3 -m unittest discover -s infra/aws/tests -v

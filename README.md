@@ -73,7 +73,8 @@ flowchart TB
 | I want to… | Go to |
 |---|---|
 | Run everything on my laptop | [`infra/README.md`](infra/README.md): without Docker (Homebrew + MinIO) or all in Docker |
-| Deploy to AWS | [`infra/aws/SETUP.md`](infra/aws/SETUP.md) (scripts, frontend on S3) or [`infra/aws/docker/SETUP.md`](infra/aws/docker/SETUP.md) (Docker on EC2) |
+| Deploy to AWS | [`infra/aws/SETUP.md`](infra/aws/SETUP.md) (native EC2 API, local UI over SSH) or [`infra/aws/docker/SETUP.md`](infra/aws/docker/SETUP.md) (Docker UI/API on EC2 over SSH) |
+| Prepare the final project submission | [Canvas requirements, recording/files and pending AWS checklist](infra/aws/AWS_TEST_READINESS.md#final-project-closeout-canvas-checked-november-28) |
 | Fill every page with demo data | [`infra/README.md` → Demo data](infra/README.md#demo-data) |
 | Show real CARLA footage without a GPU | [Replay recorded CARLA scenarios](backend/edge/README.md#replay-recorded-carla-scenarios) |
 | Connect live CARLA | [`infra/README.md` → Edge clients and CARLA](infra/README.md#edge-clients-and-carla) |
@@ -175,25 +176,34 @@ A model version is a folder, `model/artifacts/<version>/` (`model_weights.pt`, `
 | [`scripts/export_model.py`](scripts/export_model.py) | Packages the trained checkpoint as a version folder. It checks the preprocessing and label order first. |
 | [`scripts/make_dummy_model.py`](scripts/make_dummy_model.py) | A random-weight version folder, for running without a trained model. It never overwrites real weights unless you pass `--force`. |
 
-**Deploying a new version:**
+**Development-only model registration:**
+
 1. Create its folder with `export_model.py`.
 2. Add a row to `MODEL_VERSIONS` in [`backend/app/db/seed.py`](backend/app/db/seed.py) with
    `is_active: False`, then rerun `python -m app.db.seed`. The seed never creates a second active
    model.
-3. Commit, and deploy the code.
+3. Restart the development backend with the packaged artifact.
 4. Press **Activate** in F8b. Activation is one transaction, the weights reload before the next
    clip, and a failed load switches back to the previous model.
 5. **To roll back,** activate the previous version in F8b. Existing alerts keep the model version
    that created them.
+
+For production, never run the development seed. Use the [private bootstrap](infra/aws/docker/SETUP.md#4-later-install-and-private-bootstrap)
+for initial setup and the [reviewed update procedure](infra/aws/docker/SETUP.md#7-updates-and-cleanup-after-authorization)
+for later releases. Activate or roll back verified, registered versions through [F8b Models](frontend/README.md#c5--database-and-configuration).
 
 ---
 
 ## Tests
 
 ```bash
-cd backend && python -m pytest     # 528 passed, 10 skipped; no databases, AWS or CARLA needed
+cd backend && python -m pytest     # isolated unit suite; no databases, AWS or CARLA needed
 cd frontend && npm run build       # the frontend has no unit tests; the build must pass
 ```
+
+The November 28 local checkpoint passed **752 backend tests** in the production image
+(with 10 PostgreSQL-only tests skipped there) and **26 infrastructure tests**. AWS deployment
+and SES delivery remain unverified.
 
 - The backend tests run on SQLite, mongomock and stubbed S3/SES. They cover every component's
   rules and owner scoping, the queue and retries, model activation, backups and retention. They

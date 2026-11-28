@@ -91,9 +91,13 @@ One complete historical verification phase performs 75 authenticated audio downl
 memory. Three phases stream about 1.92 GB; allow for this in later cloud transfer planning.
 
 The optional recorder is designed to show C1–C5, short historical samples and all five audible
-replay events. **A full C1–C5 rehearsal video has not been completed or validated.** Filming is
-paused; only the isolated encoder/audio/privacy smoke checks passed. All 25 files are
-independently verified; a later video need not play all five 21-minute clips.
+replay events. **The November 28 full local rehearsal passed:** 232.28 seconds, 26 scenes,
+five new replay records, eight audible app-audio plays, H264/AAC export and no browser errors.
+Its file and passing metadata are under `outputs/aws-readiness-nov28/recording-rehearsal-release/`.
+Post-recording historical verification passed and temporary stores were removed. It is a
+captioned local rehearsal, not EC2/SES proof; its backup UI uses simulated dumps, separate from
+the production-image genuine restore checks. All 25 files are independently verified; the
+video plays representative samples rather than all five 21-minute clips.
 The persistent local-rehearsal label identifies the environment. Authentication and sensitive
 dialogs are covered before recording; only selected application audio is captured, with no
 desktop or microphone capture. The actual AWS trial/tunnel video remains a later task after
@@ -115,3 +119,5 @@ See [sanitized core evidence](evidence/historical-local-nov24.json). Full local 
 its optional recording stage failed), and `final-production/` (complete production run passed). Failed video
 attempts are retained as failures and are not deliverable demo videos. The historical follow-up
 is on the review branch; main contains the earlier approved baseline `cd5b022`.
+The later successful November 28 release rehearsal supersedes those failed recording attempts;
+their evidence has not been overwritten or relabelled as passing.

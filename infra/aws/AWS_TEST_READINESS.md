@@ -35,8 +35,8 @@ truthful replay source label instead. No scenario assertions were removed.
 See [the November 28 sanitized results](evidence/local-refresh-nov28.json); full local evidence
 is under `outputs/aws-readiness-nov28/` (`image-unit`, `application-final`, `production-final`).
 
-Still pending: review/merge of this combined branch, private sender/recipient choices and demo
-date/duration, and later account-owner authorization for a defined cloud window. Then verify
+Still pending: review/merge of this combined branch, private sender/recipient choices and the
+presentation time/required uptime on December 2, and later account-owner authorization for a defined cloud window. Then verify
 current Free-plan/eligible credits and actual regional service settings, create/configure the
 reviewed resources, exercise real integrations and SES, record the actual tunnel demo, and
 confirm full cleanup and delayed billing. Every account/resource step remains prohibited now.
@@ -53,7 +53,8 @@ The historical/private-recipient November 24 checkpoint is in `outputs/historica
   changing recorded camera/GPS and genuine database restores. Private owner-email configuration
   also passed; owned test resources were removed.
 - The earlier `outputs/cmpe281-replay-local-nov24/` 646-test baseline remains separate evidence.
-  The optional full walkthrough video is incomplete; its failed attempts are not pass evidence.
+  The optional full walkthrough was incomplete at that checkpoint; the successful November 28
+  local rehearsal below supersedes those failed takes without changing their failure evidence.
 
 These establish local production-image behavior, not a working AWS deployment. Replay uses
 bundled recorded CARLA footage and requires neither a GPU nor a live CARLA server.
@@ -165,11 +166,12 @@ confirmed Option B with the private SSH tunnel, fresh AWS/Atlas resources and th
 cloud-capacity result. The 25 historical alerts/audio are required in addition to five new
 replay alerts. SES sender/recipient verification is not complete; the intended recipient will
 be provided privately later. Her proposed sequence is a two-hour trial with full cleanup,
-then a fresh deployment shortly before the demo, removed afterward. The demo date and
-later deployment duration are not supplied. Neither event has an authorized credit allowance.
+then a fresh deployment shortly before the demo, removed afterward. Canvas now lists the
+demo/presentation on December 2; the presentation time and later deployment duration are not
+supplied. Neither event has an authorized credit allowance.
 
 Before either future cloud window, the owner still needs the intended private SES identities,
-the actual demo date/duration, and a reviewed credit allowance for that window. Real cloud
+the scheduled presentation time/required uptime, and a reviewed credit allowance for that window. Real cloud
 resource settings, permissions and connections are established and verified only during the
 authorized trial. Keep all credentials and account identifiers out of group text and evidence.
 
@@ -201,9 +203,9 @@ are documented in [HISTORICAL_IMPORT.md](HISTORICAL_IMPORT.md).
 
 Its production-image checkpoint passed 724 backend tests, 10 separate PostgreSQL migration
 tests, 18 infrastructure tests, the complete 25-alert/byte-identical-audio import and five new
-replay results, plus real backup/restore. The full local walkthrough video remains uncompleted;
-only recorder privacy/audio smoke checks passed. A real AWS/tunnel recording belongs to the
-later authorized trial, not to this local evidence.
+replay results, plus real backup/restore. The subsequent November 28 full local walkthrough
+passed as described below. A real AWS/tunnel recording belongs to the later authorized work,
+not to this local evidence.
 
 Ready for a controlled AWS attempt means local evidence is green, the written configuration
 choices are settled, the branch/revision is agreed, and the private configuration prerequisites
@@ -217,3 +219,117 @@ explicit approval of the reviewed credit allowance. No deployment is authorized 
 - [Current EC2 Free-plan instance eligibility](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-free-tier-usage.html): includes the two x86 Flex candidates, not the original `t3.medium`.
 - [AWS Budgets behavior](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html): notifications can lag usage and do not make the planning allowance a hard billing cap.
 - [Public IPv4 pricing](https://aws.amazon.com/vpc/pricing/), [RDS PostgreSQL pricing](https://aws.amazon.com/rds/postgresql/pricing/) and [EBS pricing](https://aws.amazon.com/ebs/pricing/): recheck exact regional/configuration rates before any separately approved trial.
+
+## Final-project closeout: Canvas checked November 28
+
+This section records course requirements and preparation status, not a submission or permission
+to deploy. Dates below are the current Canvas dates in Pacific time. No grades or private
+account details are retained.
+
+| Course item | Confirmed requirement | Current status |
+|---|---|---|
+| [Smart Cars / Option 2](https://sjsu.instructure.com/courses/1633357/assignments/7867844) | The project must be demonstrated on Amazon EC2; integrated team presentation includes PPTs and a scenario demo video | Local proof is complete; an actual authorized EC2 demo remains required. Recorded CARLA replay must stay labelled as replay |
+| [Project demo and presentation](https://sjsu.instructure.com/courses/1633357/assignments/7867850) | **December 2, 2026, 11:59 PM**; 5 points; Canvas text/media/file submission | Team slides and current integrated scenario video are not present in the reviewed repo. Confirm the actual presentation time; the deadline is not a meeting appointment |
+| [Project Package and Report](https://sjsu.instructure.com/courses/1633357/assignments/7867846) | **December 11, 2026, 11:59 PM**; 4 points; programs, final report, demo videos and all project documents/code in the linked Drive folder | Final IEEE report, slides, current cloud video and final combined package still pending. Use December 11; the older project brief says December 16 |
+| [Individual Deliverable 3](https://sjsu.instructure.com/courses/1633357/assignments/7867834) | UI/backend component implementation, unit demonstration and uploaded scenario video; AI work also needs model management/deployment | Canvas lists the individual ZIP and MP4 submitted November 11. The assignment is locked; these older files do not represent the current team build |
+| [Individual Lab 2](https://sjsu.instructure.com/courses/1633357/assignments/7867839) | **December 2, 2026, 11:59 PM**; 5 points; separate Google App Engine/other-cloud lab screen recording plus DOC/PDF procedure/report with screenshots | A separate assignment, not satisfied by this Smart Cars AWS package. No cloud lab actions or submission performed in this review |
+
+**Submission-location issue:** the final-package assignment's
+[Drive link](https://drive.google.com/drive/folders/1Tk7mvjw8pY84G5YnUFEfuP1cGkFzSrna)
+opens a folder titled **2025-Fall-CMPE281-Projects**, with **New disabled** in the school
+account. It also appears in the course's previous-project-resources announcement. The correct
+2026 Group 8 upload location/write access needs confirmation. Do not upload into a previous
+team's folder. No access request, message or upload has been sent.
+
+The [November 26 TA announcement](https://sjsu.instructure.com/courses/1633357/discussion_topics/5986881)
+says code-on-video grading for Deliverable 3 is being clarified with the professor. It does
+not establish a settled new rule. A short source-code and test-results segment is a sensible
+recording precaution; it must be described as a recommendation. No exact video duration or
+slide-count limit was found on the checked CMPE281 project pages.
+
+### Report coverage required by Canvas
+
+The final report must follow IEEE paper format and cover: introduction/motivation/objectives;
+related work; cloud infrastructure and components; simulator implementation and connectivity;
+SQL design/query algorithms and NoSQL big-data implementation; cloud functional services,
+scalability and load balancing; GUI implementation; edge station design/simulation;
+scenario-based application examples; and conclusions/lessons learned. Performance evaluation
+and experiments are marked extra points. Canvas repeats a Section 5 heading: preserve both
+the cloud-data and cloud-services topics when normalizing the report numbering.
+
+Report the implemented single-host, single-API-worker architecture accurately. Nginx proxying
+one API is not implemented multi-instance load balancing/autoscaling. Include its design and
+limits; do not invent implementation or benchmark results or add paid infrastructure to fill
+a report heading. Historical fixture probabilities and retimed demo display timestamps must
+remain distinct from five fresh loaded-model predictions and actual capture times.
+
+Tracked ownership is Pavan: C1; Rishi Sheth: C2 (device manager/Wi-Fi/simulator) and C3 (F13
+device data); Anusha: C4/C5. Anusha's latest group instruction is to approve report content
+before Pavan rephrases it. No finished final report/slides were found in the reviewed repo;
+their current team draft and approval remain to be supplied/reconciled. This review does not
+claim that no draft exists elsewhere. The requested code/docs refresh work is complete on
+the review branch; demo-day AWS feed startup has deliberately not been executed.
+
+### Record and save during the later authorized trial
+
+Yes: capture a current integrated **screen recording**, keep the original take and verify the
+export plays with audible scenario clips and narration. Include a concise architecture/commit
+intro, private owner/IoT/Cloud role flows, C2 registration/Wi-Fi/command behavior, both feeds,
+changing replay camera/GPS, five captured/processed sounds and model results, historical audio,
+F13 linkage, model administration, database/storage/backup and real recovery evidence. Rishi's
+contribution should be clearly identified. Hide passwords, device keys, private settings,
+bootstrap bundles, personal addresses, account identifiers and signed URLs before capture.
+Recording the tested code/unit output briefly is recommended while the grading question is open.
+For the final C2 demonstration, save and edit a disposable test device rather than only opening
+the form; keep its generated key concealed. Show the command acknowledgement separately from
+F13 processing and the resulting model alert. The local rehearsal previews registration fields.
+
+The November 28 local recorder produced a **verified 232.28-second captioned rehearsal**:
+26 scenes, five fresh replay results and eight audible app-audio plays. H264/AAC export,
+continuous silence/audio timing, privacy masking and post-recording historical checks passed;
+the disposable stores/processes were removed. The MP4 and verification are in
+`outputs/aws-readiness-nov28/recording-rehearsal-release/video/`. The video labels itself local
+and the backup UI as simulated; the separate production test proves genuine restore.
+Its fixed local-rehearsal label is not EC2 evidence. Use an accurately labelled capture for
+the later authorized cloud work; that recording remains pending.
+OBS, FFmpeg and FFprobe are installed locally, and the evidence drive has ample free space.
+OBS window/audio/narration settings still need a short local preflight before the authorized
+trial; do not repurpose the fixed local-rehearsal caption as an EC2 label.
+
+| Save with the final team package | Purpose/status |
+|---|---|
+| Source ZIP + Git URL + exact commit + SHA-256 manifest | Prepare from tracked files; include model artifacts, dependency files, frontend/backend/edge source, tests and canonical setup guides |
+| Final IEEE report and team slides (PPTX, optionally PDF) | Required team documents; still pending team draft/content approval |
+| Current integrated demo MP4 + chapters/contribution notes | Required scenario evidence; actual EC2 recording still pending |
+| Design documents/diagrams, API/schema reference and run instructions | Include/reconcile D1/D2 with the implemented system; the local Group 8 component-design PDF is available |
+| Sanitized evidence: local/cloud environment label, tests, screenshots, audio hashes, recovery results | Local JSON/JUnit/UI evidence exists; actual cloud evidence remains pending |
+| Trial start/end, cleanup checklist and reconciled usage record | Retain privately and sanitize any course-facing summary; not yet possible under the AWS hold |
+
+Recovery files are a **separate private handoff**, not public submission attachments: genuine
+PostgreSQL/Mongo archives with hashes; a media/object manifest and retained original media;
+model/schema revision; and protected settings/bootstrap credentials/Wi-Fi encryption key.
+The local test created, downloaded and restored real archives inside disposable stores, then
+removed them. Host evidence retains verification/hashes/logs, not recoverable archive binaries.
+Do not mistake those logs for a retained full backup. Sequential database dumps are not atomic
+and do not contain S3 media, secrets or server roles.
+
+### What remains before AWS and what the owner must supply later
+
+1. Agree/review/merge the combined source revision and obtain the team's current report/slides.
+   Retain the tested image identities. Some Docker/package dependencies are not fully locked;
+   a fresh build with changed dependencies needs local re-verification before cloud use.
+2. Confirm the real presentation time/required uptime and correct 2026 upload folder/write access.
+3. Choose the private SES sender/owner-recipient identities and retain generated private settings
+   securely outside Git. The local capture rehearsal and storage-space check passed; finish
+   the separate OBS window/audio/narration preflight before an authorized real-cloud recording.
+4. Obtain explicit separate account-owner authorization for an allowance and time window.
+   Current authorized AWS actions and credits remain **zero**; no account checks occur now.
+5. Only in an authorized window: verify active Free plan, eligible/expiring credits, Oregon
+   availability/quotas and Atlas M0; configure the agreed EC2/RDS/Atlas/S3/IAM/SES/tunnel setup.
+6. Run the timed integration/recording/recovery plan above, save evidence/private recovery files,
+   and verify complete cleanup and delayed usage before another approved trial.
+
+Using the dated assumptions, one two-hour trial is about **$0.54 credit equivalent**, with a
+proposed **$1 planning allowance plus reserve**, not a hard cap. A fresh deployment shortly
+before the December 2 demo is a separate window whose uptime must be budgeted. No credits
+are authorized for either window, and the current account balance has not been re-read.

@@ -153,8 +153,8 @@
     "Actual AWS IAM/RDS/Atlas/S3/SES/capacity/tunnel/billing remain unverified",
     "No live CARLA server; recorded replay tested",
     "Historical classifications are preserved fixtures, not fresh inference",
-    "Full walkthrough video remains incomplete; actual cloud trial recording is future work",
-    "No hard billing cap; current authorized credit usage remains zero"
+    "No hard billing cap; current authorized credit usage remains zero",
+    "Completed captioned local rehearsal is not an EC2/SES demonstration; its backup UI uses simulated dumps, separately from genuine production restore proof"
   ],
   "credit_estimate": {
     "currency": "USD credit equivalent",
@@ -275,5 +275,34 @@
       "Download retry waits for acknowledgement before automatic playback"
     ],
     "page_errors": []
+  },
+  "local_recording": {
+    "result": "PASS",
+    "scope": "LOCAL REHEARSAL: C1\u2013C5 integration; Rishi individual C2/C3. No AWS deployment or SES proof.",
+    "scene_count": 26,
+    "replay_records": 5,
+    "audible_plays": 8,
+    "video": {
+      "filename": "CMPE281_Local_Rehearsal_Rishi_Sheth.mp4",
+      "duration_seconds": 232.28,
+      "video_codec": "h264",
+      "audio_codec": "aac",
+      "browser_audio_offset_seconds": 0.3026650390625,
+      "encoded_audio_db": {
+        "mean_volume": -28.2,
+        "max_volume": 0
+      }
+    },
+    "side_effect_modes": {
+      "email": "logged",
+      "backup": "simulated"
+    },
+    "recording_helper_sha256": "027189ba62a5fc400d63ed52a9f6455ca07c0e9a656d0bf30eb000375eac9635",
+    "post_recording_historical_validation": "passed",
+    "cleanup": {
+      "owned_processes_stopped": true,
+      "errors": [],
+      "temporary_stores_removed": true
+    }
   }
 }

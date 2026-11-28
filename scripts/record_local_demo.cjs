@@ -22,6 +22,7 @@ const FFPROBE = process.env.FFPROBE_BIN || 'ffprobe';
 const CAR = Number(process.env.VERIFY_CAR_ID || 1);
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const epochNow = () => performance.timeOrigin + performance.now();
 const evidence = { author: 'Rishi Sheth', result: 'RUNNING', started_at: new Date().toISOString(),
   scope: 'LOCAL REHEARSAL: C1–C5 integration; Rishi individual C2/C3. No AWS deployment or SES proof.',
   privacy: ['Viewport only, no browser address bar', 'Opaque curtain during all authentication',
@@ -81,7 +82,7 @@ function executable(command) {
     ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1080 },
     recordVideo: { dir: path.join(OUTPUT, 'raw'), size: { width: 1440, height: 1080 } } });
-  let page, frame, video, audioResult, videoEndedAt, phase = 'preflight';
+  let page, frame, video, audioResult, phase = 'preflight';
   const tokens = {};
   try {
     async function api(method, endpoint, role = 'cloud', data, status = 200) {
@@ -153,15 +154,23 @@ function executable(command) {
       </style><iframe title="Actual local Smart Car Platform application" src="${UI}/login"></iframe>
       <div id="privacy"><div>LOCAL REHEARSAL<br>C1–C5 · private local services<br><button id="start">Begin walkthrough</button></div></div>
       <div id="caption"><b>LOCAL REHEARSAL · RISHI SHETH · C2/C3 INDIVIDUAL COMPONENTS + C1/C4/C5 INTEGRATION</b><p id="text">Actual local UI, data, processing and model. Recorded CARLA footage. No AWS deployment or email delivery is claimed.</p></div>` }));
+    evidence.capture_timing = { method: 'Constant offset from the page-creation midpoint; media spans checked against monotonic audio clocks and the measured context-close interval plus verified static final-frame padding',
+      frame_rate: 25, page_creation_requested_epoch_ms: epochNow() };
     page = await context.newPage(); video = page.video();
+    evidence.capture_timing.page_created_epoch_ms = epochNow();
     page.on('pageerror', error => evidence.page_errors.push(error.message));
     await page.goto(wrapper);
     frame = await (await page.$('iframe')).contentFrame();
     await page.evaluate(() => {
-      window.__qaAudio = { entries: [], events: [], startedAt: null };
+      window.__qaAudio = { entries: [], events: [], startedAt: null, startedMonotonicMs: null };
       const Audio = window.AudioContext || window.webkitAudioContext;
       const ctx = new Audio();
       const destination = ctx.createMediaStreamDestination();
+      // Keep the recording track's clock running during initial silence and iframe changes.
+      // Without an active source, Chromium starts emitting only when the first clip is wired.
+      const silentClock = ctx.createConstantSource();
+      silentClock.offset.value = 0;
+      silentClock.connect(destination); silentClock.connect(ctx.destination); silentClock.start();
       const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
       const recorder = new MediaRecorder(destination.stream, { mimeType });
       const chunks = [];
@@ -187,21 +196,32 @@ function executable(command) {
       };
       measure();
       document.querySelector('#start').onclick = async () => {
-        await ctx.resume(); window.__qaAudio.startedAt = Date.now(); recorder.start(250);
+        await ctx.resume();
+        window.__qaAudio.startedAt = Date.now();
+        window.__qaAudio.startedEpochMs = performance.timeOrigin + performance.now();
+        window.__qaAudio.startedMonotonicMs = performance.now();
+        window.__qaAudio.startedContextSeconds = ctx.currentTime;
+        recorder.start(250);
         document.querySelector('#start').remove();
       };
       window.__qaFinishAudio = () => new Promise(resolve => {
+        const stopped = { epochMs: performance.timeOrigin + performance.now(), monotonicMs: performance.now(), contextSeconds: ctx.currentTime };
         recorder.onstop = async () => {
+          const stopEventEpochMs = performance.timeOrigin + performance.now();
           const bytes = new Uint8Array(await new Blob(chunks, { type: mimeType }).arrayBuffer());
           let binary = '';
           for (let offset = 0; offset < bytes.length; offset += 32768) binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
           resolve({ base64: btoa(binary), startedAt: window.__qaAudio.startedAt, stoppedAt: Date.now(),
-            events: window.__qaAudio.events, mimeType });
+            started_epoch_ms: window.__qaAudio.startedEpochMs, stop_requested_epoch_ms: stopped.epochMs,
+            start_monotonic_ms: window.__qaAudio.startedMonotonicMs, stop_requested_monotonic_ms: stopped.monotonicMs,
+            start_context_seconds: window.__qaAudio.startedContextSeconds, stop_context_seconds: stopped.contextSeconds,
+            stop_event_epoch_ms: stopEventEpochMs, events: window.__qaAudio.events, mimeType });
         };
         recorder.stop();
       });
     });
     await page.locator('#start').click();
+    await page.waitForFunction(() => window.__qaAudio.startedMonotonicMs !== null);
     async function cover(message = 'Private sign-in · credentials are concealed') {
       await page.evaluate(message => {
         document.querySelector('iframe').style.visibility = 'hidden';
@@ -228,11 +248,18 @@ function executable(command) {
     async function login(role) {
       await cover();
       const logout = frame.getByRole('button', { name: 'Log out', exact: true });
-      if (await logout.count()) await logout.click();
+      // Pointer clicks are intentionally intercepted by the opaque privacy curtain.
+      // Dispatch the real React logout handler without changing visibility or the cover.
+      if (await logout.count()) await logout.evaluate(button => button.click());
       await frame.goto(UI + '/login');
       await frame.getByLabel('Email', { exact: true }).fill(process.env[`VERIFY_${role.toUpperCase()}_EMAIL`]);
       await frame.getByLabel('Password', { exact: true }).fill(process.env[`VERIFY_${role.toUpperCase()}_PASSWORD`]);
-      await frame.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await frame.getByRole('button', { name: 'Sign in', exact: true }).evaluate(button => {
+        if (!button.form || button.disabled) throw new Error('Private sign-in form is unavailable');
+        // requestSubmit preserves native form validation and the application's React onSubmit.
+        // Authentication stays behind the curtain until the expected role route is ready.
+        button.form.requestSubmit(button);
+      });
       await frame.waitForURL(role === 'iot' ? '**/devices' : '**/dashboard');
       await sleep(900); await reveal();
     }
@@ -240,6 +267,7 @@ function executable(command) {
     async function scroll(y) { await frame.locator('.scroll-area').evaluate((element, y) => element.scrollTo({ top: y, behavior: 'smooth' }), y); await sleep(600); }
     async function playStored(locator, expectedSha, label, seconds = 5) {
       await locator.waitFor();
+      await locator.scrollIntoViewIfNeeded();
       const url = await locator.getAttribute('src');
       const bytes = await download(url);
       assert.equal(sha(bytes), expectedSha, 'Displayed audio does not match its stored clip');
@@ -264,10 +292,17 @@ function executable(command) {
     phase = 'C1 owner dashboard'; await login('owner');
     await caption('C1: the owner dashboard is authenticated and scoped to this owner’s cars and alerts. Historical alerts are imported with their real playable audio.', 7000); await shot('01-owner-dashboard');
     phase = 'C1 subscriptions'; await go('/dashboard?tab=subscriptions');
+    await frame.getByRole('combobox', { name: 'Car', exact: true }).selectOption(String(CAR));
+    const toggle = frame.getByRole('switch').first();
+    await until('subscription form loaded', () => toggle.isEnabled());
     await frame.getByRole('combobox', { name: 'Notify by', exact: true }).selectOption('in_app');
-    const toggle = frame.getByRole('switch').first(); const original = await toggle.isChecked();
-    await toggle.setChecked(!original); await frame.getByRole('button', { name: 'Save', exact: true }).click();
-    await until('subscription saved', async () => (await body(`/subscriptions?car_id=${CAR}`, 'owner')).some(row => row.alert_type === 'emergency' && row.enabled === !original));
+    const original = await toggle.isChecked();
+    // The visible toggle track overlays the real checkbox. Keyboard Space exercises its
+    // normal native/React change path without forcing a pointer through that visual label.
+    await toggle.focus(); await toggle.press('Space');
+    assert.equal(await toggle.isChecked(), !original, 'The visible subscription switch did not change');
+    await frame.getByRole('button', { name: 'Save', exact: true }).click();
+    await until('subscription saved', async () => (await body(`/subscriptions?car_id=${CAR}`, 'owner')).some(row => row.alert_type === 'emergency' && row.enabled === !original && row.notify_method === 'in_app'));
     await caption('C1: an owner changes an in-app subscription through the UI. Email sending is disabled throughout this local rehearsal.', 6500); await shot('02-owner-subscriptions');
     phase = 'C1 owner map'; await go(`/map?car_id=${CAR}`);
     await caption('C1: the owner map uses the current API’s permitted cars and replay locations. This isolated local run does not fetch external map tiles.', 6500); await shot('03-owner-map');
@@ -291,7 +326,7 @@ function executable(command) {
     phase = 'C2 device commands'; await go(`/devices?device_id=${mic.id}`);
     await caption('C2: device detail shows firmware, last seen, Wi-Fi configuration and command history. Saved passwords are never prefilled.', 6500);
     for (const command of ['Stop capture', 'Start capture', 'Sync config']) {
-      const pending = frame.waitForResponse(response => response.request().method() === 'POST' && response.url() === API + `/devices/${mic.id}/commands`);
+      const pending = page.waitForResponse(response => response.request().method() === 'POST' && response.url() === API + `/devices/${mic.id}/commands`);
       await frame.getByRole('button', { name: command, exact: true }).click();
       const response = await pending; assert.equal(response.status(), 202);
       const id = (await response.json()).command_id;
@@ -355,7 +390,7 @@ function executable(command) {
     await caption('C5: Cloud Staff manage alert categories and severity configuration. These controls are protected by the same authenticated role checks.', 6500);
     phase = 'C5 database and backup'; await go('/config?tab=database');
     await caption('C5: health and store statistics come from local PostgreSQL, MongoDB and MinIO. The Amazon S3 label identifies the storage interface, not an AWS deployment.', 6500);
-    const backupResponse = frame.waitForResponse(response => response.request().method() === 'POST' && response.url() === API + '/admin/db/backup');
+    const backupResponse = page.waitForResponse(response => response.request().method() === 'POST' && response.url() === API + '/admin/db/backup');
     await frame.getByRole('button', { name: 'Run backup now', exact: true }).click();
     const response = await backupResponse; assert.equal(response.status(), 202); const job = (await response.json()).job_id;
     await until('backup completion', async () => (await body('/admin/db/backups')).some(row => row.job_id === job && row.status === 'succeeded'));
@@ -368,13 +403,80 @@ function executable(command) {
     audioResult = await page.evaluate(() => window.__qaFinishAudio());
     fs.writeFileSync(path.join(OUTPUT, 'browser-only-audio.webm'), Buffer.from(audioResult.base64, 'base64'));
     delete audioResult.base64;
-    videoEndedAt = Date.now();
+    evidence.browser_audio = audioResult;
+    const timing = evidence.capture_timing;
+    timing.audio_clocks = { started_epoch_ms: audioResult.started_epoch_ms, stop_requested_epoch_ms: audioResult.stop_requested_epoch_ms,
+      start_monotonic_ms: audioResult.start_monotonic_ms, stop_requested_monotonic_ms: audioResult.stop_requested_monotonic_ms,
+      start_context_seconds: audioResult.start_context_seconds, stop_context_seconds: audioResult.stop_context_seconds,
+      stop_event_epoch_ms: audioResult.stop_event_epoch_ms };
+    timing.video_close_requested_epoch_ms = epochNow();
+    // Persist capture clocks even if probing or an alignment guard later fails.
+    const persistTiming = () => fs.writeFileSync(path.join(OUTPUT, 'capture-timing.json'), JSON.stringify(timing, null, 2));
+    persistTiming();
     await context.close();
+    timing.video_closed_epoch_ms = epochNow();
     const rawVideo = await video.path();
     const raw = JSON.parse(processOk(FFPROBE, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'json', rawVideo]));
-    const duration = Number(raw.format.duration);
-    const offset = (audioResult.startedAt - (videoEndedAt - duration * 1000)) / 1000;
-    assert(Math.abs(offset) < 5, 'Audio/video clock alignment is outside the expected local tolerance');
+    function packetSpan(file, stream) {
+      const probe = JSON.parse(processOk(FFPROBE, ['-v', 'error', '-select_streams', stream,
+        '-show_entries', 'packet=pts_time,duration_time', '-of', 'json', file]));
+      const packets = probe.packets || [];
+      const starts = packets.map(packet => Number(packet.pts_time));
+      const ends = packets.map(packet => Number(packet.pts_time) + Number(packet.duration_time));
+      return { packet_count: packets.length, first_seconds: Math.min(...starts), end_seconds: Math.max(...ends) };
+    }
+    timing.video_packets = packetSpan(rawVideo, 'v:0');
+    timing.audio_packets = packetSpan(path.join(OUTPUT, 'browser-only-audio.webm'), 'a:0');
+    timing.raw_video_duration_seconds = Number(raw.format.duration);
+    timing.audio_wall_duration_seconds = (audioResult.stop_requested_monotonic_ms - audioResult.start_monotonic_ms) / 1000;
+    timing.audio_context_duration_seconds = audioResult.stop_context_seconds - audioResult.start_context_seconds;
+    timing.audio_media_duration_seconds = timing.audio_packets.end_seconds - timing.audio_packets.first_seconds;
+    timing.page_creation_interval_seconds = (timing.page_created_epoch_ms - timing.page_creation_requested_epoch_ms) / 1000;
+    timing.video_start_estimate_epoch_ms = (timing.page_creation_requested_epoch_ms + timing.page_created_epoch_ms) / 2;
+    timing.alignment_uncertainty_seconds = timing.page_creation_interval_seconds / 2 + 1 / timing.frame_rate;
+    const offset = (audioResult.started_epoch_ms - timing.video_start_estimate_epoch_ms) / 1000;
+    timing.constant_audio_offset_seconds = offset;
+    timing.video_end_gap_seconds = timing.raw_video_duration_seconds - (timing.video_close_requested_epoch_ms - timing.video_start_estimate_epoch_ms) / 1000;
+    timing.aligned_audio_end_gap_seconds = timing.raw_video_duration_seconds - (offset + timing.audio_packets.end_seconds);
+    timing.context_close_interval_seconds = (timing.video_closed_epoch_ms - timing.video_close_requested_epoch_ms) / 1000;
+    timing.post_completion_padding_seconds = timing.raw_video_duration_seconds - (timing.video_closed_epoch_ms - timing.video_start_estimate_epoch_ms) / 1000;
+    timing.maximum_static_padding_seconds = 2;
+    timing.note = 'Initial preroll and video captured during measured context shutdown are retained. Any final-frame padding beyond close completion must be bounded and visually static. No audio time stretching or event rearrangement is performed.';
+    persistTiming();
+    assert(Object.values(timing.audio_clocks).every(Number.isFinite) && Number.isFinite(offset), 'Capture clocks are invalid');
+    assert(timing.page_creation_interval_seconds >= 0 && timing.page_creation_interval_seconds <= 2, 'Video start uncertainty exceeds one second');
+    assert(timing.audio_packets.packet_count > 0 && timing.video_packets.packet_count > 0, 'Captured media packets are missing');
+    assert(Math.abs(timing.audio_packets.first_seconds) <= .1 && Math.abs(timing.video_packets.first_seconds) <= .1, 'Unexpected captured media timestamp origin');
+    assert(Math.abs(timing.raw_video_duration_seconds - timing.video_packets.end_seconds) <= .1, 'Video duration disagrees with packet timestamps');
+    assert(timing.audio_wall_duration_seconds > 0 && Math.abs(timing.audio_media_duration_seconds - timing.audio_wall_duration_seconds) <= .5,
+      'Audio packets do not cover the measured recording interval');
+    assert(Math.abs(timing.audio_context_duration_seconds - timing.audio_wall_duration_seconds) <= .5, 'AudioContext clock drifted during capture');
+    assert(offset >= -timing.alignment_uncertainty_seconds && offset <= (audioResult.started_epoch_ms - timing.page_creation_requested_epoch_ms) / 1000 + .1,
+      'Audio preroll falls outside the measured video start interval');
+    assert(Number.isFinite(timing.context_close_interval_seconds) && timing.context_close_interval_seconds >= 0,
+      'Context-close capture interval is invalid');
+    assert(timing.video_end_gap_seconds >= -timing.alignment_uncertainty_seconds - .1
+      && timing.post_completion_padding_seconds <= timing.maximum_static_padding_seconds + timing.alignment_uncertainty_seconds,
+      'Video end falls outside the measured context-close interval and bounded final-frame padding');
+    if (timing.post_completion_padding_seconds > 0) {
+      // Video keeps running during context.close(). Beyond its completion, accept only a
+      // proven held image, allowing bounded decoded-frame variation at -40 dB.
+      const windowSeconds = Math.max(.12, timing.post_completion_padding_seconds + 1 / timing.frame_rate);
+      const freeze = spawnSync(FFMPEG, ['-hide_banner', '-ss', String(Math.max(0, timing.raw_video_duration_seconds - windowSeconds)),
+        '-i', rawVideo, '-vf', 'freezedetect=noise=-40dB:duration=0.04', '-an', '-f', 'null', '-'],
+      { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+      const starts = [...freeze.stderr.matchAll(/freeze_start:\s*(-?[0-9.]+)/g)].map(match => Number(match[1]));
+      const ends = [...freeze.stderr.matchAll(/freeze_end:\s*(-?[0-9.]+)/g)].map(match => Number(match[1]));
+      timing.static_final_frame = { method: 'FFmpeg freezedetect on decoded frames', noise_threshold_db: -40,
+        checked_window_seconds: windowSeconds, freeze_start_seconds: starts, freeze_end_seconds: ends, decoder_exit_code: freeze.status };
+      persistTiming();
+      assert(freeze.status === 0 && starts.length === 1 && starts[0] <= 1 / timing.frame_rate + .001 && ends.length === 0,
+        'Post-completion video padding was not a held final image');
+    }
+    const measuredShutdownAfterAudio = (timing.video_closed_epoch_ms - audioResult.stop_requested_epoch_ms) / 1000;
+    assert(timing.aligned_audio_end_gap_seconds >= -.25
+      && timing.aligned_audio_end_gap_seconds <= measuredShutdownAfterAudio + timing.maximum_static_padding_seconds + timing.alignment_uncertainty_seconds + .5,
+      'Aligned media ends exceed measured shutdown and verified padding');
     const target = path.join(OUTPUT, 'CMPE281_Local_Rehearsal_Rishi_Sheth.mp4');
     processOk(FFMPEG, ['-y', '-i', rawVideo, '-itsoffset', String(offset), '-i', path.join(OUTPUT, 'browser-only-audio.webm'),
       '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'libx264', '-preset', 'fast', '-crf', '23', '-pix_fmt', 'yuv420p',
