@@ -104,8 +104,23 @@ AWS and consume storage/request/transfer usage when used.
 Use [Option B private edge settings and verification guidance](docker/SETUP.md#6-optional-feeds-and-verification-after-authorization).
 For native deployment, the corresponding optional services are `autosound-edge` and
 `autosound-demo-data`. They require explicit feed cost acknowledgement and enable flags on
-setup runs; omission stops/disables a previously enabled feed. `--demo-only` position history
-preserves real history and all alerts. In private `infra/aws/edge.env`, `EDGE_CLIENT=replay_client`
+setup runs; omission stops/disables a previously enabled feed. Without `--refresh`, position
+history preserves existing history and all alerts. For demo-day refresh, follow the private
+device-key and `DEMO_DATA_REFRESH_ACK` steps in the linked Docker guide, using the same
+`DEMO_DATA_ARGS=--demo-only --refresh --live --offline 1 4` (replace IDs as required).
+After separate deployment/cost/positive-budget authorization, the native equivalent to start
+both feeds is:
+
+```bash
+ALLOW_AWS_DEMO_FEEDS=I_UNDERSTAND_REQUEST_COSTS \
+ENABLE_EDGE_DEMO=1 ENABLE_DEMO_DATA=1 \
+bash infra/aws/setup_ec2.sh
+```
+
+Do not run this under the current zero-credit hold. Start shortly before the demo: every
+refresh service restart rewrites eligible marked routes and seed-alert display times; real
+telemetry and unrelated alerts are preserved. Complete historical import/repeat checks before
+refreshing. In private `infra/aws/edge.env`, `EDGE_CLIENT=replay_client`
 is the default, matching the Docker option. It plays bundled recorded CARLA frames/telemetry,
 needs no GPU/server, and captures audio at the recording's event. Choose a scenario first;
 Start/Stop route then resume/pause playback. Set `EDGE_CLIENT=demo_client` for the illustrated

@@ -7,6 +7,7 @@ The application also validates APP_ENV=production at runtime.
 import argparse
 import base64
 import re
+import shlex
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -99,25 +100,97 @@ def main() -> int:
     return 0
 
 
-def validate_edge(path: Path) -> list[str]:
+def _read_edge_settings(path: Path) -> tuple[dict[str, str], list[str]]:
+    """Read a conservative shared subset of Compose/systemd environment files.
+
+    Never source a file or expand variables. Duplicates and export directives are
+    refused because the two launchers do not interpret them consistently. Only
+    whole-value quoting is accepted. Comments must occupy their own lines: inline
+    comments, export directives and embedded shell quoting/escaping have different
+    Compose/systemd interpretations and cannot be accepted as portable settings.
+    """
     try:
-        values = dict(line.strip().split("=", 1) for line in path.read_text().splitlines()
-                      if line.strip() and not line.lstrip().startswith("#"))
-    except (OSError, UnicodeError, ValueError):
-        return ["Private edge settings cannot be parsed."]
-    errors = []
-    selector = values.get("EDGE_CLIENT", "replay_client").strip().strip("\"'") or "replay_client"
+        lines = path.read_text().splitlines()
+    except (OSError, UnicodeError):
+        return {}, ["Private edge settings cannot be read."]
+    values: dict[str, str] = {}
+    seen: set[str] = set()
+    errors: list[str] = []
+    for number, line in enumerate(lines, 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, separator, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if not separator or not re.fullmatch(r"[A-Z][A-Z0-9_]*", key):
+            errors.append(f"Invalid edge setting syntax on line {number}; use KEY=value without export.")
+            continue
+        if key in seen:
+            errors.append(f"Duplicate edge setting: {key}.")
+            continue
+        seen.add(key)
+        if value.startswith(("'", '"')):
+            quote = value[0]
+            closing = value.find(quote, 1)
+            if closing < 0:
+                errors.append(f"Unterminated quoted edge setting: {key}.")
+                continue
+            trailing = value[closing + 1:].strip()
+            if trailing:
+                if trailing.startswith("#"):
+                    errors.append(f"Inline comments are not allowed in edge setting: {key}; use a separate comment line.")
+                else:
+                    errors.append(f"Unexpected content after quoted edge setting: {key}.")
+                    continue
+            value = value[1:closing]
+        else:
+            comment = re.search(r"\s+#", value)
+            if comment:
+                errors.append(f"Inline comments are not allowed in edge setting: {key}; use a separate comment line.")
+                value = value[:comment.start()].rstrip()
+        if "\\" in value or "\x00" in value:
+            errors.append(f"Ambiguous escaping in edge setting: {key}.")
+            continue
+        values[key] = value
+    return values, errors
+
+
+def validate_edge(path: Path) -> list[str]:
+    values, errors = _read_edge_settings(path)
+    relevant = ("EDGE_CLIENT", "EDGE_CAR_ID", "EDGE_DEVICE_ID", "EDGE_CAMERA_DEVICE_ID",
+                "EDGE_DEVICE_KEY", "EDGE_CAMERA_DEVICE_KEY", "DEMO_DATA_ARGS", "DEMO_DATA_REFRESH_ACK")
+    for name in relevant:
+        if "$" in values.get(name, "") or "`" in values.get(name, ""):
+            errors.append(f"Variable or command expansion is not allowed in edge setting: {name}.")
+    selector = values.get("EDGE_CLIENT", "replay_client") or "replay_client"
     if selector not in {"replay_client", "demo_client"}:
         errors.append("EDGE_CLIENT must be replay_client or demo_client.")
     for name in ("EDGE_CAR_ID", "EDGE_DEVICE_ID", "EDGE_CAMERA_DEVICE_ID"):
-        if not values.get(name, "").isdigit() or int(values[name]) < 1:
+        if not values.get(name, "").isascii() or not values.get(name, "").isdigit() or int(values[name]) < 1:
             errors.append(f"{name} must be a positive private device/car ID.")
     for name in ("EDGE_DEVICE_KEY", "EDGE_CAMERA_DEVICE_KEY"):
-        key = values.get(name, "").strip().strip("\"'")
-        if len(key) < 24 or "<" in key or "dev-device-key" in key:
+        key = values.get(name, "")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{24,}", key) or "dev-device-key" in key:
             errors.append(f"{name} must be a private registered device key, not the public development key.")
-    if "--demo-only" not in values.get("DEMO_DATA_ARGS", "").split():
+    raw_args = values.get("DEMO_DATA_ARGS", "")
+    try:
+        # Inline comments are rejected by _read_edge_settings. A # inside a quoted
+        # environment value is a literal runtime argument, also refused below.
+        arguments = shlex.split(raw_args, comments=False, posix=True)
+    except ValueError:
+        arguments = []
+        errors.append("DEMO_DATA_ARGS has malformed argument quoting.")
+    if arguments != raw_args.split() or "#" in raw_args:
+        errors.append("DEMO_DATA_ARGS must use plain argument tokens without embedded quoting or escaping.")
+    # argparse accepts abbreviated long options. Refuse those here so --ref cannot
+    # request a rewrite while bypassing the explicit --refresh acknowledgement.
+    options = {"--demo-only", "--minutes", "--offline", "--keep-alerts", "--refresh", "--live"}
+    if any(token.startswith("-") and token not in options for token in arguments):
+        errors.append("DEMO_DATA_ARGS must use only supported, unabbreviated option names.")
+    if "--demo-only" not in arguments:
         errors.append("DEMO_DATA_ARGS must include --demo-only.")
+    if "--refresh" in arguments and values.get("DEMO_DATA_REFRESH_ACK") != "I_UNDERSTAND_DEMO_DATA_REWRITE":
+        errors.append("DEMO_DATA_ARGS --refresh requires DEMO_DATA_REFRESH_ACK=I_UNDERSTAND_DEMO_DATA_REWRITE in edge settings.")
     return errors
 
 

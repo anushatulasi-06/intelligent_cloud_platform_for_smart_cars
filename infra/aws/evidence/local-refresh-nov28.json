@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "author": "Rishi Sheth",
+  "observed_on": "2026-11-28",
+  "scope": "Local preparation only; no AWS account/API/resource access, credits, deployments or messages",
+  "source": {
+    "previous_review": "28f7c19",
+    "anusha_deployment_changes": "e04f447",
+    "main_baseline": "cd5b022",
+    "review_branch": "fix/aws-local-safety-replay"
+  },
+  "images": {
+    "api": {
+      "Id": "sha256:7b0e82550c4ec252fde8419daae035c37c465a893cf1ca6d7a4e822ed014d655",
+      "RepoTags": [
+        "autosound-production:local-refresh-nov28"
+      ],
+      "Architecture": "amd64",
+      "Os": "linux"
+    },
+    "postgres": {
+      "Id": "sha256:74b11758bfe1b381b55d2628584c663bac5d029c7e40b15ee00ec631134eb2bc",
+      "RepoTags": [
+        "postgres:16-bookworm"
+      ],
+      "Architecture": "amd64",
+      "Os": "linux"
+    },
+    "mongo": {
+      "Id": "sha256:11426daab9bc9efd469d663da0bd9cf10320e42cb25058f7219a6f513aeaae80",
+      "RepoTags": [
+        "mongo:7.0"
+      ],
+      "Architecture": "amd64",
+      "Os": "linux"
+    },
+    "minio": {
+      "Id": "sha256:be5e85e455b5c3b793baeaaaca37602d9f7f1e81dc262dda6c234aba13b0809a",
+      "RepoTags": [
+        "autosound-production-minio:local-nov23"
+      ],
+      "Architecture": "amd64",
+      "Os": "linux"
+    },
+    "frontend": {
+      "Id": "sha256:92dea40b552b8d17d7033e11c4eba1262f26179438edd0d575ecab6757cdbda1",
+      "RepoTags": [
+        "autosound-production-frontend:local-refresh-nov28"
+      ],
+      "Architecture": "amd64",
+      "Os": "linux"
+    }
+  },
+  "backend_unit": {
+    "status": "passed",
+    "tests": {
+      "total": 762,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 10,
+      "passed": 752
+    },
+    "pip_check": "No broken requirements found.",
+    "network": "none",
+    "owned_container_removed": true
+  },
+  "infrastructure": {
+    "passed": 26,
+    "failed": 0,
+    "network": "unshare network namespace; no external route"
+  },
+  "production": {
+    "status": "passed",
+    "checks": [
+      "Production guarded demo refresh preserved historical IDs/audio/F13 and excluded non-seed alerts/real telemetry: refresh-before-replay",
+      "Built production nginx serves static assets/SPA fallback and proxies real health/private JWT/readiness",
+      "All five recorded CARLA replay scenarios used private device keys, real model processing, matching audio and recorded camera/GPS; replay stopped before backups",
+      "Production guarded demo refresh preserved historical IDs/audio/F13 and excluded non-seed alerts/real telemetry: refresh-after-replay",
+      "Production Python 3.12/Torch 2.5.1, private bootstrap, real workers/model and source C2/C3 inference",
+      "HTTP real backup succeeded; genuine pg_restore-readable custom archive and gzip Mongo archive downloaded with stable SHA-256",
+      "Actual pg_restore/mongorestore matched all SQL tables/schema/FKs/indexes/sequence state and all Mongo collections/BSON/indexes, including rich/empty sentinels",
+      "All private restored logins/key and real deployed-model C2/C3 inference passed; original source and backup objects preserved"
+    ],
+    "refresh_before_replay": {
+      "status": "passed",
+      "production_settings": true,
+      "exact_rewrite_ack_used": true,
+      "missing_ack_checked_this_phase": true,
+      "missing_ack_denied_without_writes": true,
+      "historical_record_ids_preserved": 25,
+      "historical_predictions_keys_and_provenance_unchanged": true,
+      "historical_f13_records_byte_identical": true,
+      "audio_objects_sha256_verified": 25,
+      "audio_bytes_verified": 213006796,
+      "refreshed_route_points_per_car": {
+        "1": 1440,
+        "2": 1440,
+        "3": 1440,
+        "4": 1440
+      },
+      "protected_car_ids_preserved": [],
+      "nonseed_alerts_byte_identical": true,
+      "real_telemetry_byte_identical": true,
+      "preserved_nonseed_alert_count": 0,
+      "preserved_real_position_count": 0,
+      "demo_alert_timestamps_refreshed": true,
+      "only_permitted_alert_changes": [
+        "timestamp",
+        "lat",
+        "lon"
+      ],
+      "import_idempotency_checked_before_refresh": true
+    },
+    "refresh_after_replay": {
+      "status": "passed",
+      "production_settings": true,
+      "exact_rewrite_ack_used": true,
+      "missing_ack_checked_this_phase": false,
+      "missing_ack_denied_without_writes": null,
+      "historical_record_ids_preserved": 25,
+      "historical_predictions_keys_and_provenance_unchanged": true,
+      "historical_f13_records_byte_identical": true,
+      "audio_objects_sha256_verified": 25,
+      "audio_bytes_verified": 213006796,
+      "refreshed_route_points_per_car": {
+        "2": 1440,
+        "3": 1440,
+        "4": 1440
+      },
+      "protected_car_ids_preserved": [
+        1
+      ],
+      "nonseed_alerts_byte_identical": true,
+      "real_telemetry_byte_identical": true,
+      "preserved_nonseed_alert_count": 6,
+      "preserved_real_position_count": 80,
+      "demo_alert_timestamps_refreshed": true,
+      "only_permitted_alert_changes": [
+        "timestamp",
+        "lat",
+        "lon"
+      ],
+      "import_idempotency_checked_before_refresh": true
+    },
+    "cleanup": {
+      "owned_containers_and_anonymous_volumes_removed": true,
+      "owned_internal_network_removed": true,
+      "errors": [],
+      "existing_resources_pruned": false
+    }
+  },
+  "limitations": [
+    "Actual AWS IAM/RDS/Atlas/S3/SES/capacity/tunnel/billing remain unverified",
+    "No live CARLA server; recorded replay tested",
+    "Historical classifications are preserved fixtures, not fresh inference",
+    "Full walkthrough video remains incomplete; actual cloud trial recording is future work",
+    "No hard billing cap; current authorized credit usage remains zero"
+  ],
+  "credit_estimate": {
+    "currency": "USD credit equivalent",
+    "hours": 2,
+    "rate_date": "2026-11-23",
+    "estimate": 0.543719726,
+    "proposed_planning_allowance": 1,
+    "authorized_allowance": 0,
+    "hard_cap": false
+  },
+  "application": {
+    "status": "passed",
+    "scope": "Isolated native application/browser regression; unit/migration suites separately verified",
+    "checks": [
+      {
+        "check": "version-python",
+        "exit_code": 0
+      },
+      {
+        "check": "version-postgres",
+        "exit_code": 0
+      },
+      {
+        "check": "version-mongodb",
+        "exit_code": 0
+      },
+      {
+        "check": "version-minio",
+        "exit_code": 0
+      },
+      {
+        "check": "version-node",
+        "exit_code": 0
+      },
+      {
+        "check": "python-dependencies",
+        "exit_code": 0
+      },
+      {
+        "check": "postgres-init",
+        "exit_code": 0
+      },
+      {
+        "check": "migration-db-create",
+        "exit_code": 0
+      },
+      {
+        "check": "live-db-drop",
+        "exit_code": 0
+      },
+      {
+        "check": "live-db-create",
+        "exit_code": 0
+      },
+      {
+        "check": "bucket-create",
+        "exit_code": 0
+      },
+      {
+        "check": "live-migrations",
+        "exit_code": 0
+      },
+      {
+        "check": "private-bootstrap",
+        "exit_code": 0
+      },
+      {
+        "check": "private-bootstrap-verify",
+        "exit_code": 0
+      },
+      {
+        "check": "private-bootstrap-refuse-repeat",
+        "exit_code": 1
+      },
+      {
+        "check": "private-bootstrap-preserved",
+        "exit_code": 0
+      },
+      {
+        "check": "historical-import-and-audio",
+        "exit_code": 0
+      },
+      {
+        "check": "live-components",
+        "exit_code": 0
+      },
+      {
+        "check": "live-platform",
+        "exit_code": 0
+      },
+      {
+        "check": "frontend-build",
+        "exit_code": 0
+      },
+      {
+        "check": "browser-components",
+        "exit_code": 0
+      },
+      {
+        "check": "browser-replay",
+        "exit_code": 0
+      },
+      {
+        "check": "historical-preserved-after-replay",
+        "exit_code": 0
+      }
+    ]
+  },
+  "browser_replay": {
+    "result": "PASS",
+    "phase": "complete",
+    "cloud_read_only": true,
+    "preview_fault_injections": [
+      "Rejected command cancels its waiting preview",
+      "failed command cancels its waiting preview",
+      "expired command cancels its waiting preview",
+      "Autoplay rejection offers working explicit playback",
+      "Download retry waits for acknowledgement before automatic playback"
+    ],
+    "page_errors": []
+  }
+}

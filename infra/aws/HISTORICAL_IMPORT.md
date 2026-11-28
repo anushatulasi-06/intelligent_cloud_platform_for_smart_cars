@@ -71,6 +71,13 @@ approved acknowledgement variables with `exec -e ALLOW_AWS_DEPLOYMENT -e AWS_COS
 Never run the development seed in production. Enable the replay feed only after the 25-alert
 baseline has been checked. A repeated import should insert zero objects, records and alerts.
 
+The importer preserves each seed `record_id`, which the opt-in demo refresh uses to find
+historical alerts. Complete import/repeat checks before starting `demo_data --refresh`.
+Refresh intentionally retimes eligible seed alerts for the demo; F13 capture times, audio,
+classifications, IDs and import provenance remain original. A subsequent importer apply
+rejects those changed alert contents rather than overwriting them. Do not re-import to undo
+a demo refresh. See [demo-day feed preparation](docker/SETUP.md#demo-day-start-only-after-separate-authorization).
+
 ## Local evidence and recording
 
 `scripts/verify_local.py --historical-audio-dir ... --record-demo` keeps private bootstrap

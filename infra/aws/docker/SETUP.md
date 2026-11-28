@@ -151,7 +151,7 @@ python3 infra/aws/validate_production_env.py --edge-settings infra/aws/edge.env
 ```
 
 Only after approving continuing request costs, rerun the wrapper with
-`ALLOW_AWS_DEMO_FEEDS=I_UNDERSTAND_REQUEST_COSTS ENABLE_EDGE_DEMO=1`. In replay, choose a
+the desired feed flags below. In replay, choose a
 scenario to start its recording; Start/Stop route resume/pause it. A new scenario replaces the
 previous recording. Sound capture/ACK happens at its event; classification is asynchronous.
 This is recorded footage, not a live simulated vehicle. The local recordings are copied into the
@@ -162,11 +162,56 @@ every five seconds when idle/paused: about $0.018/hour active or $0.0036/hour id
 S3 request rate, before other usage. The virtual alternative sends every two seconds ($0.009/hour).
 See [planning assumptions](../README.md#planning-costs-before-credits); no AWS activity is
 authorized under the current zero-credit budget. `ENABLE_DEMO_DATA=1`
-separately requests `--demo-only` position history for untouched demo-tagged cars; real histories
-and all alerts remain unchanged. It is off by default. Pass desired feed flags on every rerun;
+separately requests synthetic position history for seed-matching cars. Without `--refresh`,
+existing positions and all alerts remain unchanged. Both feeds are off by default.
+Pass desired feed flags on every rerun;
 feeds omitted on a later setup run are stopped. Stop edge-demo before a real CARLA client uses
 those devices. A live CARLA server's machine, map, graphics and hosting are a separate decision;
 recorded replay requires none of those resources.
+
+### Demo-day start, only after separate authorization
+
+Finish the private bootstrap and the 25-alert historical import first. Check that a repeat
+import inserts nothing **before** refreshing: the importer intentionally rejects changed
+historical contents, including timestamps changed by the demo refresh.
+
+Privately open `/app/backend/.local_bootstrap/credentials.json` in the API's persistent
+bootstrap volume, as described in section 4. Copy the **actual** car ID, microphone ID/key and
+camera ID/key into the matching `EDGE_*` settings in gitignored `infra/aws/edge.env`. Do not
+assume the example IDs match a real database. Never paste keys into chat, commit them, or
+record the credential screen. Retain mode 0600 on the file. Set `EDGE_CLIENT=replay_client`.
+
+For the demo, replace the existing `DEMO_DATA_ARGS` line and add this exact acknowledgement
+in that private file (no duplicate settings):
+
+```dotenv
+DEMO_DATA_REFRESH_ACK=I_UNDERSTAND_DEMO_DATA_REWRITE
+DEMO_DATA_ARGS=--demo-only --refresh --live --offline 1 4
+```
+
+Replace `1` with the actual replay car ID and `4` with the intended offline demonstration car
+ID if bootstrap IDs differ. `--offline` suppresses live synthetic points; it does not prevent
+initial history creation. Run the local edge-settings validator above. The installer refuses
+`--refresh` without the acknowledgement before installation or service changes, and the feed
+checks the acknowledgement again before database access in production.
+
+The following is a **future runbook command, not authorized to run now**. On the reviewed EC2
+checkout, after the three deployment/cost/positive-budget variables from section 1 have been
+separately authorized and set, start **both** feeds together:
+
+```bash
+ALLOW_AWS_DEMO_FEEDS=I_UNDERSTAND_REQUEST_COSTS \
+ENABLE_EDGE_DEMO=1 ENABLE_DEMO_DATA=1 \
+bash infra/aws/docker/setup_ec2_docker.sh
+```
+
+Start shortly before the demo. The position feed writes its route history on its first start
+or with `--refresh`; each refresh start/container restart rewrites its marked routes and
+eligible seed-alert display times into a recent window. This intentionally changes demo data,
+not model predictions or audio bytes. Imported `record_id`s and provenance stay intact.
+Cars with any non-demo/replay telemetry and unrelated alerts remain protected. Route history
+alone becomes offline after 90 seconds; `--live` keeps the other demonstration cars moving.
+Keep bulk-check email subscriptions disabled, then use [the separate SES procedure](../SES_TEST.md).
 
 Using private logins, check F4/F5 Wi-Fi/device commands, F11 edge status, F13 upload/process/audio,
 C4 classification/alerts and F14 storage/backup. A successful HTTP request is not proof of physical

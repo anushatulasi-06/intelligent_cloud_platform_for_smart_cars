@@ -142,15 +142,17 @@ Sources: [Regional EC2 public price list](https://pricing.us-east-1.amazonaws.co
 ## Supplied historical audio
 
 The project [shared Drive folder](https://drive.google.com/drive/folders/1XvLLGLWz2NwelPaCrykmZKbfcL5IvLtQ)
-was listed read-only: 30 WAVs, about 216 MB. Filenames cover all 25 object keys in
-`backend/app/db/seed_data/alerts.json`. Listing establishes filename coverage, not playable
-contents or successful uploads. No audio was fetched or uploaded for this AWS review.
+contains the source WAVs. The 25 originals matching
+`backend/app/db/seed_data/alerts.json` have now been downloaded and validated locally:
+**213,006,796 bytes**, complete WAV payloads and SHA-256 checks. Byte-identical local MinIO
+upload/download and real database restore checks passed. No AWS upload has occurred.
 
 The private bootstrap does not create historical MongoDB alerts. Newly recorded scenarios
-upload their own audio after separately authorized deployment. Historical seed migration is
-optional; do not invent alert rows or upload arbitrary filenames to make the UI look populated.
-If these historical alerts are deliberately imported later, first obtain the WAVs locally through
-the supplied folder, then create a manifest outside git (the parent output directory must exist):
+upload their own audio after separately authorized deployment. Anusha confirmed that importing
+the original 25 historical alerts/audio is required for the demo, alongside five new replay
+results. The reviewed [historical importer](HISTORICAL_IMPORT.md) preserves seed IDs and labels
+their classifications as fixtures, not new inference. Keep WAVs and their manifest outside Git
+(the parent output directory must exist):
 
 ```bash
 python3 infra/aws/seed_audio_manifest.py --directory /local/path/to/WAVs \
@@ -161,11 +163,21 @@ python3 infra/aws/seed_audio_manifest.py --verify /private/path/seed-audio-manif
 This helper performs no network calls. It requires exactly one valid local WAV for each tracked
 key, rejects ambiguous/missing/truncated files and symlinks, records size/SHA-256, and rechecks
 hashes. Extra folder WAVs are not assigned upload keys. A manifest is not upload authorization;
-a later reviewed uploader must revalidate it and target the chosen private bucket. Do not use
+a later authorized importer must revalidate it and target the chosen private bucket. Do not use
 the old unvalidated recursive “upload every WAV” snippet or trust `.local_audio` as automatically
 present. Keep paths/manifests/audio/private credentials out of commits.
 
 ## Local checks
+
+The latest combined November 28 refresh/UI follow-up passed **752 production-image backend
+tests** (10 PostgreSQL tests skipped, with separate earlier migration evidence), **26 offline
+infrastructure tests**, the isolated live application/browser regressions, and real local
+production refresh/backup/restore. The first refresh rewrote four eligible demo routes; the
+second preserved the replay car, six new/non-seed alerts and 80 replay positions. All 25
+historical IDs/audio/F13 metadata/classifications remained intact. See the current
+[readiness checklist](AWS_TEST_READINESS.md) and [sanitized results](evidence/local-refresh-nov28.json).
+Actual AWS integrations and a full walkthrough recording are still pending. The older dated
+checkpoints below remain historical evidence.
 
 ```bash
 python3 -m unittest discover -s infra/aws/tests -v

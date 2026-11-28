@@ -81,7 +81,6 @@ export default function AlertDetailPage() {
       {back}
       <div className="page-head">
         <h1>Alert {a.id.slice(0, 6)}…</h1>
-        <span className="frame-id">F7</span>
       </div>
       {a.import_provenance && <p className="muted small"><StatusBadge value="historical" label="Historical fixture" /> Original alert facts and probabilities were retained during import. This audio has not been reclassified by the current model.</p>}
 
@@ -114,7 +113,7 @@ export default function AlertDetailPage() {
       </div>
 
       <section className="panel">
-        <h2>Audio clip (presigned S3 link, 5 min)</h2>
+        <h2>Audio clip</h2>
         {audio.loading && !audio.data && <p className="muted">Loading audio link...</p>}
         {audio.error && (
           <p className="state-error">Error: {audio.error.message} <button className="btn btn-sm" onClick={refreshAudio}>Retry</button></p>

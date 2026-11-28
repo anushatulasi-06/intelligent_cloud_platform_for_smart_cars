@@ -6,6 +6,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 import wave
@@ -34,6 +35,16 @@ def valid_settings():
         "CORS_ORIGINS": "http://127.0.0.1:5173", "SES_FROM_EMAIL": "test@example.invalid",
         "DEV_FAKE_EMAIL": "false", "DEV_FAKE_BACKUP": "false", "S3_ENDPOINT_URL": "",
         "S3_PUBLIC_ENDPOINT_URL": "",
+    }
+
+
+def valid_edge_settings():
+    return {
+        "EDGE_CLIENT": "replay_client", "EDGE_CAR_ID": "1", "EDGE_DEVICE_ID": "1",
+        "EDGE_CAMERA_DEVICE_ID": "5",
+        "EDGE_DEVICE_KEY": "private-test-microphone-key-abcdefghijklmnopqrstuvwxyz",
+        "EDGE_CAMERA_DEVICE_KEY": "private-test-camera-key-abcdefghijklmnopqrstuvwxyz",
+        "DEMO_DATA_ARGS": "--demo-only --live --offline 1 4",
     }
 
 
@@ -99,6 +110,114 @@ class ProductionSettingsTests(unittest.TestCase):
                 with self.subTest(selector=selector):
                     write_settings(file, {**settings, "EDGE_CLIENT": selector})
                     self.assertIn("EDGE_CLIENT must be replay_client or demo_client.", config.validate_edge(file))
+
+
+class EdgeSettingsTests(unittest.TestCase):
+    ACK = "I_UNDERSTAND_DEMO_DATA_REWRITE"
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.file = Path(self.temp.name) / "edge.env"
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def errors(self, changes=None, suffix=""):
+        write_settings(self.file, {**valid_edge_settings(), **(changes or {})})
+        if suffix:
+            with self.file.open("a") as stream:
+                stream.write(suffix)
+        return config.validate_edge(self.file)
+
+    def test_refresh_requires_exact_ack_from_file_for_plain_and_quoted_arguments(self):
+        for arguments in ["--demo-only --refresh --keep-alerts",
+                          "'--demo-only --refresh --live'",
+                          '"--demo-only --refresh"']:
+            for ack in [None, "", "wrong", self.ACK.lower(), f"'{self.ACK} '",
+                        f"'{self.ACK} # not a comment inside quotes'"]:
+                with self.subTest(arguments=arguments, ack=ack):
+                    changes = {"DEMO_DATA_ARGS": arguments}
+                    if ack is not None:
+                        changes["DEMO_DATA_REFRESH_ACK"] = ack
+                    self.assertTrue(any("--refresh requires" in error for error in self.errors(changes)))
+            for ack in [self.ACK, f"'{self.ACK}'", f'"{self.ACK}"']:
+                with self.subTest(arguments=arguments, acknowledged=True):
+                    self.assertEqual(self.errors({"DEMO_DATA_ARGS": arguments, "DEMO_DATA_REFRESH_ACK": ack}), [])
+
+    def test_outer_quotes_comments_and_private_ids_are_parsed_without_shell_execution(self):
+        self.assertEqual(self.errors({
+            "EDGE_CLIENT": '"demo_client"',
+            "EDGE_CAR_ID": "'1'", "EDGE_DEVICE_ID": '\"1\"',
+            "EDGE_DEVICE_KEY": "'private-test-microphone-key-abcdefghijklmnopqrstuvwxyz'",
+            "DEMO_DATA_ARGS": '"--demo-only --minutes 120 --live --offline 1 4"',
+        }), [])
+        # A comment inside the outer quotes is an argument, not permission to hide --refresh.
+        self.assertTrue(any("--refresh requires" in error for error in
+                            self.errors({"DEMO_DATA_ARGS": '\"--demo-only # --refresh\"'})))
+        self.assertEqual(self.errors(suffix="# DEMO_DATA_ARGS=--demo-only --refresh\n"), [])
+
+    def test_inline_comments_are_refused_for_both_runtime_parsers(self):
+        for changes in [
+            {"DEMO_DATA_ARGS": "--demo-only --refresh", "DEMO_DATA_REFRESH_ACK": self.ACK + " # acknowledged"},
+            {"DEMO_DATA_ARGS": "--demo-only --refresh", "DEMO_DATA_REFRESH_ACK": f'"{self.ACK}" # acknowledged'},
+            {"DEMO_DATA_ARGS": "--demo-only --refresh # rewrite", "DEMO_DATA_REFRESH_ACK": self.ACK},
+            {"DEMO_DATA_ARGS": '"--demo-only --refresh" # rewrite', "DEMO_DATA_REFRESH_ACK": self.ACK},
+            {"EDGE_CLIENT": "replay_client # selected"},
+            {"DEMO_DATA_ARGS": '"--demo-only # no actual option"'},
+        ]:
+            with self.subTest(changes=changes):
+                self.assertTrue(self.errors(changes))
+
+    def test_duplicates_and_export_cannot_override_the_checked_values(self):
+        for first, second in [("wrong", self.ACK), (self.ACK, "wrong")]:
+            with self.subTest(first=first):
+                errors = self.errors({"DEMO_DATA_ARGS": "--demo-only --refresh",
+                                      "DEMO_DATA_REFRESH_ACK": first},
+                                     f"DEMO_DATA_REFRESH_ACK={second}\n")
+                self.assertTrue(any("Duplicate edge setting" in error for error in errors))
+        for suffix in ["DEMO_DATA_ARGS=--demo-only --refresh\n",
+                       "export DEMO_DATA_ARGS=--demo-only --refresh\n",
+                       f"export DEMO_DATA_REFRESH_ACK={self.ACK}\n"]:
+            with self.subTest(suffix=suffix):
+                self.assertTrue(self.errors(suffix=suffix))
+
+    def test_ambiguous_tokens_interpolation_and_argparse_abbreviations_are_rejected(self):
+        for arguments in ['--demo-only "--refresh"', "'--demo-only \"--refresh\"'",
+                          "--demo-only --refr", "--demo-only --ref", "--demo-only --refresh=true",
+                          "--demo-only ${EXTRA_ARGS}", "--demo-only `printf --refresh`",
+                          "--demo-only --refr\\esh", '\"--demo-only --refresh',
+                          "--demo-only' --refresh"]:
+            with self.subTest(arguments=arguments):
+                self.assertTrue(self.errors({"DEMO_DATA_ARGS": arguments,
+                                             "DEMO_DATA_REFRESH_ACK": self.ACK}))
+        self.assertTrue(any("--demo-only" in error for error in
+                            self.errors({"DEMO_DATA_ARGS": "--refresh", "DEMO_DATA_REFRESH_ACK": self.ACK})))
+
+    def test_process_ack_cannot_authorize_file_and_errors_do_not_print_values(self):
+        self.errors({"DEMO_DATA_ARGS": "--demo-only --refresh"})
+        result = subprocess.run([sys.executable, str(AWS / "validate_production_env.py"),
+                                 "--edge-settings", str(self.file)],
+                                env={"PATH": "/usr/bin:/bin", "DEMO_DATA_REFRESH_ACK": self.ACK},
+                                text=True, capture_output=True, timeout=5)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--refresh requires", result.stdout)
+        secret = "<private-sensitive-test-key-abcdefghijklmnopqrstuvwxyz>"
+        errors = self.errors({"EDGE_DEVICE_KEY": secret})
+        self.assertTrue(errors)
+        self.assertNotIn(secret, " ".join(errors))
+
+    def test_invalid_private_ids_keys_and_selector_still_fail(self):
+        for name, value in [("EDGE_CAR_ID", "0"), ("EDGE_DEVICE_ID", "١"),
+                            ("EDGE_CAMERA_DEVICE_ID", "1; echo unexpected"),
+                            ("EDGE_DEVICE_KEY", "dev-device-key-microphone-public"),
+                            ("EDGE_CAMERA_DEVICE_KEY", "short"),
+                            ("EDGE_DEVICE_KEY", 'private-test-mic-"embedded-quote"-abcdefghijklmnopqrstuvwxyz'),
+                            ("EDGE_DEVICE_KEY", "private-test-mic-$EXPANDED-abcdefghijklmnopqrstuvwxyz"),
+                            ("EDGE_DEVICE_KEY", "private-test-mic-`command`-abcdefghijklmnopqrstuvwxyz"),
+                            ("EDGE_DEVICE_KEY", "private-test-mic key-with-space-abcdefghijklmnopqrstuvwxyz"),
+                            ("EDGE_CLIENT", "carla_demo")]:
+            with self.subTest(name=name):
+                self.assertTrue(self.errors({name: value}))
 
 
 class DeploymentGuardTests(unittest.TestCase):
@@ -221,6 +340,24 @@ class DeploymentGuardTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("EDGE_CLIENT must be replay_client or demo_client.", result.stdout)
             self.assertFalse(self.marker.exists())
+
+    def test_refresh_without_file_ack_blocks_both_installers_before_external_commands(self):
+        write_settings(self.root / "backend/.env", valid_settings())
+        consent = {"ALLOW_AWS_DEPLOYMENT": "I_ACCEPT_AWS_RESOURCE_CHANGES",
+                   "AWS_COST_ACK": "I_ACCEPT_AWS_USAGE_COSTS", "AWS_CREDIT_BUDGET_USD": "1",
+                   "ENABLE_DEMO_DATA": "1", "ALLOW_AWS_DEMO_FEEDS": "I_UNDERSTAND_REQUEST_COSTS",
+                   # A shell variable must not substitute for the explicit private file value.
+                   "DEMO_DATA_REFRESH_ACK": "I_UNDERSTAND_DEMO_DATA_REWRITE"}
+        for arguments in ["--demo-only --refresh", '\"--demo-only --refresh\" # rewrite']:
+            write_settings(self.root / "infra/aws/edge.env", {
+                **valid_edge_settings(), "DEMO_DATA_ARGS": arguments,
+            })
+            for installer in ["setup_ec2.sh", "docker/setup_ec2_docker.sh"]:
+                with self.subTest(arguments=arguments, installer=installer):
+                    result = self.run_script(installer, consent)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("--refresh requires", result.stdout)
+                    self.assertFalse(self.marker.exists())
 
     def test_ports_and_bootstrap_volume_are_private(self):
         text = (AWS / "docker/docker-compose.yml").read_text()

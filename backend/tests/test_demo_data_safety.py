@@ -1,10 +1,11 @@
-"""The opt-in demo feed must never replace telemetry or rewrite alert history."""
+"""The demo feed preserves real data; explicit refresh rewrites eligible demo data only."""
 import importlib.util
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from bson import ObjectId
 
 from app.db import mongo, postgres
 from app.db.models import Car, User
@@ -165,5 +166,165 @@ def test_feed_stops_when_car_no_longer_matches_seed_identity(feed_db):
     with postgres.session_scope() as session:
         session.get(Car, 10).model = "A real replacement"
     demo.tick_routes(repo, state, NOW + timedelta(seconds=5), set(), {c[0] for c in demo.load_cars()})
+    assert state == {}
+    assert list(feed_db.car_positions.find()) == before
+
+
+# --refresh remains explicit in every environment, with a second production acknowledgement.
+
+@pytest.mark.parametrize("ack", [None, "", "true", "I_UNDERSTAND_DEMO_DATA_REWRITE ",
+                                  "i_understand_demo_data_rewrite"])
+@pytest.mark.parametrize("extra", [[], ["--keep-alerts"]])
+def test_refresh_is_refused_in_production_before_database_access(monkeypatch, ack, extra):
+    monkeypatch.setattr(demo, "get_settings", lambda: type("S", (), {"APP_ENV": "production"})())
+    if ack is None:
+        monkeypatch.delenv("DEMO_DATA_REFRESH_ACK", raising=False)
+    else:
+        monkeypatch.setenv("DEMO_DATA_REFRESH_ACK", ack)
+    monkeypatch.setattr(demo, "load_cars", lambda: pytest.fail("Refused --refresh accessed a database"))
+    monkeypatch.setattr(mongo, "ensure_indexes", lambda: pytest.fail("Refused --refresh accessed MongoDB"))
+    with pytest.raises(SystemExit) as exc:
+        demo.main(["--demo-only", "--refresh", *extra])
+    assert exc.value.code == 2
+
+
+def test_production_ack_does_not_bypass_demo_opt_in_or_enable_abbreviations(monkeypatch):
+    monkeypatch.setenv("DEMO_DATA_REFRESH_ACK", demo.REFRESH_ACK)
+    monkeypatch.setattr(demo, "load_cars", lambda: pytest.fail("Invalid refresh opt-in accessed a database"))
+    for args in (["--refresh"], ["--demo-only", "--ref"]):
+        with pytest.raises(SystemExit) as exc:
+            demo.main(args)
+        assert exc.value.code == 2
+
+
+def historical_alert(car_id=10):
+    original = demo.load_seed_alerts()[0]
+    return {"_id": ObjectId(original["id"]), "record_id": original["record_id"], "car_id": car_id,
+            "device_id": 91, "timestamp": NOW - timedelta(days=30), "lat": 1, "lon": 2,
+            "status": "resolved", "sound_type": original["sound_type"], "confidence": original["confidence"],
+            "s3_object_key": original["s3_object_key"],
+            "import_provenance": {"source": "historical-alerts-v1", "audio_sha256": "unchanged-original"}}
+
+
+def test_exact_production_ack_refreshes_imported_seed_ids_only_and_preserves_f13(feed_db, monkeypatch):
+    monkeypatch.setattr(demo, "get_settings", lambda: type("S", (), {"APP_ENV": "production"})())
+    monkeypatch.setenv("DEMO_DATA_REFRESH_ACK", "I_UNDERSTAND_DEMO_DATA_REWRITE")
+    PositionRepo().add(position(10, NOW - timedelta(days=1), source=demo.SOURCE))
+    original = historical_alert()
+    feed_db.alerts.insert_one(deepcopy(original))
+    record = {"record_id": original["record_id"], "car_id": 10, "captured_at": original["timestamp"],
+              "received_timestamp": original["timestamp"], "alert_id": str(original["_id"]), "status": "processed"}
+    feed_db.device_data_records.insert_one(deepcopy(record))
+    before_records = deepcopy(list(feed_db.device_data_records.find()))
+    before = datetime.now(timezone.utc)
+
+    demo.main(["--demo-only", "--refresh", "--minutes", "1"])
+
+    updated = feed_db.alerts.find_one({"_id": original["_id"]})
+    assert updated["timestamp"] >= before - timedelta(minutes=1, seconds=5)
+    assert (updated["lat"], updated["lon"]) != (1, 2)
+    assert {key: value for key, value in updated.items() if key not in {"timestamp", "lat", "lon"}} == {
+        key: value for key, value in original.items() if key not in {"timestamp", "lat", "lon"}}
+    assert feed_db.car_positions.count_documents({"car_id": 10, "source": demo.SOURCE}) == 12
+    assert list(feed_db.device_data_records.find()) == before_records
+
+
+def test_refresh_rewrites_demo_history_to_end_now(feed_db):
+    repo = PositionRepo()
+    stale = position(10, NOW - timedelta(days=1), source=demo.SOURCE)
+    repo.add(stale)
+    started = datetime.now(timezone.utc)
+
+    demo.main(["--demo-only", "--refresh", "--minutes", "1", "--keep-alerts"])
+
+    points = list(feed_db.car_positions.find({"car_id": 10}))
+    assert len(points) == 12 and all(p["source"] == demo.SOURCE for p in points)
+    assert min(p["ts"] for p in points) > NOW            # the day-old point is gone
+    assert max(p["ts"] for p in points) >= started - timedelta(seconds=demo.STEP_SECONDS)
+
+
+@pytest.mark.parametrize("source", [None, "carla"])
+def test_refresh_leaves_cars_with_non_demo_positions_untouched(feed_db, source):
+    PositionRepo().add(position(10, NOW - timedelta(days=1), source=source))
+    before = deepcopy(list(feed_db.car_positions.find()))
+    demo.main(["--demo-only", "--refresh", "--minutes", "1", "--keep-alerts"])
+    assert list(feed_db.car_positions.find()) == before
+
+
+def test_refresh_moves_only_development_seed_alerts_into_the_window(feed_db):
+    seed_record = demo.load_seed_alerts()[0]["record_id"]
+    old = NOW - timedelta(days=30)
+    feed_db.alerts.insert_many([
+        {"record_id": seed_record, "car_id": 10, "timestamp": old, "lat": 1, "lon": 2, "status": "new"},
+        {"record_id": "real-record", "car_id": 11, "timestamp": old, "lat": 3, "lon": 4, "status": "new"},
+    ])
+    started = datetime.now(timezone.utc)
+
+    demo.main(["--demo-only", "--refresh", "--minutes", "1"])
+
+    seeded = feed_db.alerts.find_one({"record_id": seed_record})
+    assert seeded["timestamp"] >= started - timedelta(minutes=1, seconds=5)
+    assert (seeded["lat"], seeded["lon"]) != (1, 2)       # placed on car 10's fresh route
+    real = feed_db.alerts.find_one({"record_id": "real-record"})
+    assert (real["timestamp"], real["lat"], real["lon"]) == (old, 3, 4)
+
+
+@pytest.mark.parametrize("source", [None, "carla", "carla_replay"])
+def test_refresh_skips_seed_alerts_and_marked_routes_when_car_has_real_positions(feed_db, source):
+    repo = PositionRepo()
+    repo.add(position(10, NOW - timedelta(days=1), source=demo.SOURCE))
+    repo.add(position(10, NOW, source=source))
+    feed_db.alerts.insert_one(historical_alert())
+    before_positions = deepcopy(list(feed_db.car_positions.find()))
+    before_alerts = deepcopy(list(feed_db.alerts.find()))
+    demo.main(["--demo-only", "--refresh", "--minutes", "1"])
+    assert list(feed_db.car_positions.find()) == before_positions
+    assert list(feed_db.alerts.find()) == before_alerts
+
+
+@pytest.mark.parametrize("has_route", [False, True])
+@pytest.mark.parametrize("record_id", ["real-record", "replay-record", None])
+def test_refresh_never_rewrites_cars_with_non_seed_alerts(feed_db, has_route, record_id):
+    if has_route:
+        PositionRepo().add(position(10, NOW - timedelta(days=1), source=demo.SOURCE))
+    feed_db.alerts.insert_many([historical_alert(),
+                               {"record_id": record_id, "car_id": 10, "timestamp": NOW,
+                                "trigger": "traffic", "status": "new", "lat": 3, "lon": 4}])
+    before_positions = deepcopy(list(feed_db.car_positions.find()))
+    before_alerts = deepcopy(list(feed_db.alerts.find()))
+    demo.main(["--demo-only", "--refresh", "--minutes", "1"])
+    assert list(feed_db.car_positions.find()) == before_positions
+    assert list(feed_db.alerts.find()) == before_alerts
+
+
+def test_retime_never_reaches_seed_record_on_car_outside_natural_key_scope(feed_db):
+    feed_db.alerts.insert_one(historical_alert(car_id=12))
+    PositionRepo().add(position(12, NOW - timedelta(days=1), source=demo.SOURCE))
+    old_alerts = deepcopy(list(feed_db.alerts.find()))
+    old_positions = deepcopy(list(feed_db.car_positions.find({"car_id": 12})))
+    demo.main(["--demo-only", "--refresh", "--minutes", "1"])
+    assert list(feed_db.alerts.find()) == old_alerts
+    assert list(feed_db.car_positions.find({"car_id": 12})) == old_positions
+
+
+def test_retime_rechecks_real_telemetry_arriving_during_route_lookup(feed_db, monkeypatch):
+    feed_db.alerts.insert_one(historical_alert())
+    PositionRepo().add(position(10, source=demo.SOURCE))
+    before = deepcopy(list(feed_db.alerts.find()))
+    track = PositionRepo.track
+    def real_position_arrives(repo, *args):
+        repo.add(position(10, source="carla_replay"))
+        return track(repo, *args)
+    monkeypatch.setattr(PositionRepo, "track", real_position_arrives)
+    assert demo.retime_seeded_alerts(1, NOW, {10}) == 0
+    assert list(feed_db.alerts.find()) == before
+
+
+def test_live_refresh_hands_over_to_new_real_alerts(feed_db):
+    repo = PositionRepo()
+    state = demo.initialize_routes(repo, demo.load_cars(), NOW, 1, set(), protect_alerts=True)
+    before = deepcopy(list(feed_db.car_positions.find()))
+    feed_db.alerts.insert_one({"car_id": 10, "record_id": "new-real-record", "timestamp": NOW})
+    demo.tick_routes(repo, state, NOW + timedelta(seconds=5), set(), {10}, protect_alerts=True)
     assert state == {}
     assert list(feed_db.car_positions.find()) == before

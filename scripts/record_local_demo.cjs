@@ -300,7 +300,7 @@ function executable(command) {
     await scroll(520); await caption('C2: capture and sync commands were acknowledged by the replay device. These simulated device operations leave the computer’s network and operating system unchanged.', 6000);
 
     phase = 'C2/C3 recorded scenarios'; await go(`/simulator?car_id=${CAR}`);
-    await frame.locator('.sim-replay-notice').waitFor();
+    await frame.getByText('CARLA recorded replay', { exact: true }).waitFor();
     await frame.getByLabel('Scenario preview audio').evaluate(element => parent.__qaWire(element));
     const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../backend/edge/demo_clips/manifest.json')));
     for (const [category, label] of [['emergency', 'Siren'], ['in_vehicle', 'Glass / crash'], ['human', 'Scream'], ['traffic', 'Road traffic'], ['environmental', 'Thunderstorm']]) {

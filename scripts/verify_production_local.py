@@ -45,7 +45,7 @@ LABEL = "org.autosound.production-local-qa"
 # Credentials stay in the disposable container/env-file and are not evidence.
 INNER = r'''
 import base64, csv, difflib, gzip, hashlib, importlib.metadata, json, os, re, signal, socket, subprocess, sys, time, uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 import bcrypt, boto3, httpx, psycopg2, psycopg2.extras
@@ -166,6 +166,130 @@ def component_check(port,label,bundle):
     result=json.loads(target.read_text())
     ensure(result.get('result')=='PASS','Real component verifier did not pass')
     return result
+
+
+def refresh_check(database, s3_client, bucket, historical, label, *, initial=False):
+    """Exercise the real production CLI; only historical alert time/location may change."""
+    from app.db.seed import CARS, load_seed_alerts
+    record_ids={row['record_id'] for row in load_seed_alerts()}
+    ensure(len(record_ids)==25,'Refresh fixture must have 25 unique historical record IDs')
+    car_ids=[]
+    with pg('autosound_source') as connection,connection.cursor() as cursor:
+        for source in CARS:
+            cursor.execute('SELECT id FROM cars WHERE plate=%s AND make=%s AND model=%s',
+                           (source['plate'],source['make'],source['model']))
+            rows=cursor.fetchall()
+            ensure(len(rows)==1,'Refresh natural car identity is missing or ambiguous')
+            car_ids.append(rows[0][0])
+    positions=database['car_positions']
+    if initial:
+        ensure(positions.count_documents({'car_id':{'$in':car_ids}})==0,
+               'Initial refresh requires untouched private-bootstrap car histories')
+        positions.insert_many([{'_id':'qa-old-demo-'+str(car_id),'car_id':car_id,'source':'demo_data',
+                                'ts':datetime(2000,1,1,tzinfo=timezone.utc),'lat':37.33,'lon':-121.88,
+                                'speed_kmh':0.0,'heading':0.0} for car_id in car_ids])
+    def encoded(rows):
+        return sorted(BSON.encode(row) for row in rows)
+    def documents(collection, query):
+        return list(database[collection].find(query))
+    def historical_alerts():
+        rows=documents('alerts',{'record_id':{'$in':list(record_ids)}})
+        ensure(len(rows)==25,'Refresh lost or duplicated a historical alert')
+        return {row['record_id']:row for row in rows}
+    before_alerts=historical_alerts()
+    before_records=encoded(documents('device_data_records',{'record_id':{'$in':list(record_ids)}}))
+    ensure(len(before_records)==25,'Refresh requires 25 linked historical F13 records')
+    before_nonseed=encoded(documents('alerts',{'record_id':{'$nin':list(record_ids)}}))
+    before_real=encoded(documents('car_positions',{'source':{'$ne':'demo_data'}}))
+    protected={car_id for car_id in car_ids
+               if positions.count_documents({'car_id':car_id,'source':{'$ne':'demo_data'}})
+               or database['alerts'].count_documents({'car_id':car_id,'record_id':{'$nin':list(record_ids)}})}
+    if initial:
+        ensure(not protected,'Initial refresh unexpectedly contains real/non-seed data')
+    else:
+        ensure(protected and before_nonseed and before_real,
+               'Second refresh must exercise real replay alerts and telemetry exclusion')
+    protected_history={car_id:encoded(documents('car_positions',{'car_id':car_id})) for car_id in protected}
+    command=[sys.executable,str(WORK/'demo_data.py'),'--demo-only','--refresh','--minutes','120','--offline','1','4']
+    refresh_env={**os.environ,'PYTHONPATH':os.getcwd(),
+                 'DEMO_DATA_REFRESH_ACK':'I_UNDERSTAND_DEMO_DATA_REWRITE'}
+    ensure(os.environ.get('APP_ENV')=='production','Refresh verification must use production settings')
+    guard_verified=False
+    if initial:
+        no_ack={key:value for key,value in refresh_env.items() if key!='DEMO_DATA_REFRESH_ACK'}
+        before_positions=encoded(documents('car_positions',{}))
+        denied=subprocess.run(command,env=no_ack,capture_output=True,timeout=30)
+        (WORK/'refresh-missing-ack.log').write_bytes(denied.stdout+denied.stderr)
+        ensure(denied.returncode!=0,'Production refresh accepted missing rewrite acknowledgement')
+        ensure(encoded(documents('car_positions',{}))==before_positions
+               and historical_alerts()==before_alerts
+               and encoded(documents('device_data_records',{'record_id':{'$in':list(record_ids)}}))==before_records,
+               'Denied refresh changed positions, alerts or F13 records')
+        guard_verified=True
+    started=datetime.now(timezone.utc)
+    tool(label,command,refresh_env)
+    finished=datetime.now(timezone.utc)
+    after_alerts=historical_alerts()
+    allowed={'timestamp','lat','lon'}
+    for record_id,before in before_alerts.items():
+        after=after_alerts[record_id]
+        ensure(BSON.encode({key:value for key,value in before.items() if key not in allowed})
+               ==BSON.encode({key:value for key,value in after.items() if key not in allowed}),
+               'Refresh changed historical IDs, predictions, object keys or provenance')
+        if before['car_id'] in protected:
+            ensure(BSON.encode(before)==BSON.encode(after),'Refresh retimed an alert on a protected replay car')
+        else:
+            ensure(started-timedelta(minutes=120)<=after['timestamp']<=finished,
+                   'Historical alert was not moved into the current 120-minute window')
+            ensure(positions.count_documents({'car_id':after['car_id'],'source':'demo_data',
+                                              'lat':after['lat'],'lon':after['lon']})>0,
+                   'Historical alert location does not match its refreshed demo route')
+    ensure(encoded(documents('device_data_records',{'record_id':{'$in':list(record_ids)}}))==before_records,
+           'Refresh changed imported F13 capture metadata/provenance')
+    ensure(encoded(documents('alerts',{'record_id':{'$nin':list(record_ids)}}))==before_nonseed,
+           'Refresh changed non-seed alerts')
+    ensure(encoded(documents('car_positions',{'source':{'$ne':'demo_data'}}))==before_real,
+           'Refresh changed actual replay/real telemetry')
+    for car_id,before in protected_history.items():
+        ensure(encoded(documents('car_positions',{'car_id':car_id}))==before,
+               'Refresh rewrote any positions on a protected replay car')
+    route_counts={}
+    for car_id in sorted(set(car_ids)-protected):
+        rows=documents('car_positions',{'car_id':car_id,'source':'demo_data'})
+        ensure(len(rows)==1440,'Refreshed route does not contain 120 minutes of five-second points')
+        latest=max(row['ts'] for row in rows)
+        offset=timedelta(minutes=10) if car_id in {1,4} else timedelta()
+        ensure(started-offset-timedelta(seconds=5)<=latest<=finished-offset,
+               'Refreshed route does not end at the expected current/offline time')
+        ensure(not positions.count_documents({'_id':'qa-old-demo-'+str(car_id)}),
+               'Refresh left the old owned demo-route sentinel')
+        route_counts[str(car_id)]=len(rows)
+    verified_bytes=0
+    for media in historical['alerts']:
+        response=s3_client.get_object(Bucket=bucket,Key=media['s3_object_key'])
+        body=response['Body']; sha=hashlib.sha256(); size=0
+        try:
+            while block:=body.read(1024*1024):
+                sha.update(block); size+=len(block)
+        finally:
+            body.close()
+        ensure(size==media['size_bytes'] and sha.hexdigest()==media['audio_sha256'],
+               'Refresh changed historical audio object bytes')
+        verified_bytes+=size
+    result={'status':'passed','production_settings':True,'exact_rewrite_ack_used':True,
+            'missing_ack_checked_this_phase':initial,
+            'missing_ack_denied_without_writes':guard_verified if initial else None,
+            'historical_record_ids_preserved':25,'historical_predictions_keys_and_provenance_unchanged':True,
+            'historical_f13_records_byte_identical':True,'audio_objects_sha256_verified':25,
+            'audio_bytes_verified':verified_bytes,'refreshed_route_points_per_car':route_counts,
+            'protected_car_ids_preserved':sorted(protected),'nonseed_alerts_byte_identical':True,
+            'real_telemetry_byte_identical':True,'preserved_nonseed_alert_count':len(before_nonseed),
+            'preserved_real_position_count':len(before_real),'demo_alert_timestamps_refreshed':True,
+            'only_permitted_alert_changes':['timestamp','lat','lon'],
+            'import_idempotency_checked_before_refresh':True}
+    passed('Production guarded demo refresh preserved historical IDs/audio/F13 and excluded non-seed alerts/real telemetry: '+label)
+    return result
+
 
 def replay_check(bundle, s3_client, bucket):
     # This is an actual CLI process from the image, not an in-process fake edge adapter.
@@ -377,6 +501,8 @@ try:
                                                    object_origin='http://minio:9000')
         ensure(REPORT['historical_before']['observed_alert_count']==25,'Fresh private history must contain exactly25 alerts')
         REPORT['historical_before']['before_replay_alert_count']=25
+        REPORT['refresh_before_replay']=refresh_check(source_mongo,client,bucket,REPORT['historical_before'],
+                                                       'refresh-before-replay',initial=True)
     if os.environ.get('QA_FRONTEND_ENABLED')=='true':
         with httpx.Client(base_url='http://frontend:8080',trust_env=False,follow_redirects=False,timeout=30) as web:
             wait('production nginx',lambda:web.get('/healthz').status_code==200)
@@ -402,6 +528,9 @@ try:
     original_component=component_check(8000,'components-source',bundle)
     REPORT['components_source']=original_component
     replay_result=replay_check(bundle,client,bucket)
+    if historical_dir:
+        REPORT['refresh_after_replay']=refresh_check(source_mongo,client,bucket,REPORT['historical_before'],
+                                                      'refresh-after-replay')
     if historical_dir:
         REPORT['historical_after_replay']=verify_history('http://127.0.0.1:8000',Path(historical_dir),bundle,
                                                         object_origin='http://minio:9000',replay=replay_result)
@@ -737,6 +866,9 @@ def main():
         docker('exec','-i',api,'python','-c',
                "import sys; from pathlib import Path; Path('/tmp/production-qa/verify_history_local.py').write_bytes(sys.stdin.buffer.read())",
                input=(ROOT/'scripts'/'verify_history_local.py').read_bytes())
+        docker('exec','-i',api,'python','-c',
+               "import sys; from pathlib import Path; Path('/tmp/production-qa/demo_data.py').write_bytes(sys.stdin.buffer.read())",
+               input=(ROOT/'scripts'/'demo_data.py').read_bytes())
         if args.frontend_image:
             container('frontend',args.frontend_image,{},['nginx','-g','daemon off;'],'frontend')
         result=subprocess.run([str(args.docker),'--host',args.docker_host,'exec','-i',api,'python','-'],

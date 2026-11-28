@@ -112,7 +112,7 @@ async function until(label, probe, timeout = 60000) {
       password: process.env.VERIFY_CLOUD_PASSWORD || 'cloud-dev-pass' });
     const cloud = (await cloudLogin.json()).access_token;
     await page.goto(UI + `/simulator?car_id=${CAR}`);
-    await page.locator('.sim-replay-notice').waitFor();
+    await page.getByText('CARLA recorded replay', { exact: true }).waitFor();
     assert.equal(await page.locator('.sim-source').innerText(), 'CARLA recorded replay');
     await until('recorded replay feed', async () => {
       const state = await body(`/simulator/${CAR}/state`, iot);
@@ -289,7 +289,7 @@ async function until(label, probe, timeout = 60000) {
     evidence.phase = 'Cloud Staff read-only replay';
     await login('cloud');
     await page.goto(UI + `/simulator?car_id=${CAR}`);
-    await page.locator('.sim-replay-notice').waitFor();
+    await page.getByText('CARLA recorded replay', { exact: true }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Start route', exact: true }).count(), 0);
     assert.equal(await page.locator('.sim-source').innerText(), 'CARLA recorded replay');
     assert.equal(await page.locator('.sim-live').innerText(), 'RECORDED REPLAY');

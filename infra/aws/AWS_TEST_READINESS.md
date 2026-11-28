@@ -6,21 +6,60 @@ send email or deploy. No account balance, identifier, recipient or credentials a
 
 ## What is already proved
 
-The final November 24 evidence is in `outputs/cmpe281-replay-local-nov24/`:
+The November 28 review combines the historical/private-recipient follow-up with Anusha's
+`feature/deployment` commit `e04f447`. That commit was not on remote main when fetched;
+main still has `cd5b022`. The combined work stays on `fix/aws-local-safety-replay` for review.
 
-- `image-unit/`: **646 backend tests passed, 10 PostgreSQL tests skipped** inside the production
-  image without networking; all **10 migration tests passed** separately. Infrastructure: **18 passed**.
-- `application-final/verification.json`: fresh browser/application proof, including five scenarios;
-  explicitly application-only, to be read with the separate unit/migration evidence.
-- `production-final/verification.json`: final nginx/private JWT, five real replay uploads/model
-  results, matching audio hashes, changing recorded camera/GPS and genuine database restores.
-  Owned test resources were removed.
+Anusha's requested production refresh now requires the exact private
+`DEMO_DATA_REFRESH_ACK=I_UNDERSTAND_DEMO_DATA_REWRITE`; missing consent is refused before
+database access and by installer preflight. The edge template and both guides document
+private bootstrap device keys, starting both feeds together, refresh/restart timing and
+preserved historical `record_id`s. The refresh also protects historical alerts on cars with
+real telemetry or non-seed alerts; their original implementation did not consistently do so.
+This changes eligible demo display times/routes, not predictions, audio or F13 capture times.
+Import and verify idempotence before refresh; a later importer deliberately refuses retimed
+contents rather than replacing them.
+
+The new production image passed **752 backend tests** with networking disabled, **10 skipped**;
+the unchanged PostgreSQL migration suite has its separate prior passing evidence below.
+All **26 infrastructure tests passed** without networking. The current production-image
+integration passed all 25 original historical WAVs, five fresh replay inferences, guarded
+refresh before/after replay, and actual PostgreSQL/MongoDB backup/restore. First refresh
+created 1,440 marked points for each of four demo cars; the second preserved the replay
+car's entire history, all six non-seed alerts and 80 actual replay points. Owned local Docker
+resources were removed and the dedicated test daemon was stopped. These are local results.
+The isolated application/browser run also passed C1–C5, private access, all five replay
+scenarios, pause/resume, preview failure recovery and Cloud Staff read-only monitoring.
+The UI cleanup removed an explanatory replay notice; the verifier now waits for the retained
+truthful replay source label instead. No scenario assertions were removed.
+See [the November 28 sanitized results](evidence/local-refresh-nov28.json); full local evidence
+is under `outputs/aws-readiness-nov28/` (`image-unit`, `application-final`, `production-final`).
+
+Still pending: review/merge of this combined branch, private sender/recipient choices and demo
+date/duration, and later account-owner authorization for a defined cloud window. Then verify
+current Free-plan/eligible credits and actual regional service settings, create/configure the
+reviewed resources, exercise real integrations and SES, record the actual tunnel demo, and
+confirm full cleanup and delayed billing. Every account/resource step remains prohibited now.
+The requested code changes add no new AWS service; the dated two-hour estimate below remains
+about $0.54 with a proposed $1 planning allowance, not a hard cap. Current allowance is $0.
+
+The historical/private-recipient November 24 checkpoint is in `outputs/historical-local-nov24/`:
+
+- `final-image-unit/`: **724 backend tests passed, 10 PostgreSQL tests skipped** inside the
+  production image without networking; all **10 migration tests passed** separately under
+  `native/`. Infrastructure: **18 passed**.
+- `final-production/verification.json`: nginx/private JWT, 25 historical alerts and linked F13
+  records with byte-identical original audio, five fresh replay uploads/model results,
+  changing recorded camera/GPS and genuine database restores. Private owner-email configuration
+  also passed; owned test resources were removed.
+- The earlier `outputs/cmpe281-replay-local-nov24/` 646-test baseline remains separate evidence.
+  The optional full walkthrough video is incomplete; its failed attempts are not pass evidence.
 
 These establish local production-image behavior, not a working AWS deployment. Replay uses
 bundled recorded CARLA footage and requires neither a GPU nor a live CARLA server.
 
 Shareable, sanitized evidence is committed with this packet:
-[machine-readable results](evidence/local-nov24.json) and
+[historical/private-recipient results](evidence/historical-local-nov24.json) and
 [the recorded-replay UI screenshot](evidence/recorded-replay-nov24.png).
 They contain synthetic application fixtures only; no AWS account details, balances, email
 addresses, private credentials or signed URLs. Full local logs/JUnit remain in the evidence bundle.
@@ -37,7 +76,7 @@ immediately before launch; actual cloud configuration remains unverified.
 | S3/IAM | MinIO writes, signed bytes and archives | AWS bucket region/privacy and required prefix/list/read/write permissions |
 | C2/C3/C4 | Commands, five replay captures and real inference | Same flow through actual RDS, Atlas and AWS S3, including failures/capacity |
 | C5 | Full local schema/data/BSON/index/sequence comparisons | Managed-store dump permissions/TLS and S3 transfers; restore locally, not into another cloud DB |
-| SES | Logged only | Region, verified identities, sandbox/IAM and received mail; budget emails are separate |
+| SES | Private owner-recipient configuration, no delivery attempted | Region, verified identities, sandbox/IAM and received mail; budget emails are separate |
 | Plan/credits | Read-only account check; dated estimate | Fresh eligibility/expiry/allowance checks; no account-specific values belong in this packet |
 
 The actual private settings and AWS integrations remain unverified. If a service/type or Atlas
@@ -56,7 +95,7 @@ DB. Keep [guards/private bootstrap](README.md#deployment-guard); no live command
 | 30–40 minutes | Real role/store checks and readiness; import the reviewed 25 historical alerts/audio, then check idempotence and signed downloads. |
 | 40–60 minutes | C1–C5 role/UI walkthrough and five new replay results; C2 config/commands and C3 idempotency/processing/audio. Record the actual trial with audible clips, one camera/browser and sanitized evidence. |
 | 60–75 minutes | Quiesce replay, one real backup, download/verify archives and restore into disposable local stores only. |
-| 75–90 minutes | At most one verified-recipient SES message, confirm receipt, finish role/failure checks and evidence. Stop feeds. |
+| 75–90 minutes | One intended verified-recipient SES test event, confirm receipt, finish role/failure checks and evidence. Stop feeds. SDK retries are not an exactly-once delivery guarantee. |
 | 90–120 minutes | Remove owned resources, including IP/disks/database/snapshots/objects; handle Atlas separately. Verify cleanup; retain nothing without separate approval. |
 
 Two hours is a stop target, **not a billing cap**: delays/retained resources cost extra. Stay until
@@ -152,7 +191,7 @@ including read-only console/API work. This packet is preparation only.
 | Store/worker readiness | Public health 200 and authorized Cloud Staff readiness 200 with actual RDS, Atlas, S3, loaded model and live workers; expected 401/403 for other roles |
 | C1 and access control | Correct owner-scoped dashboard/map/tracking/subscription behavior with current positions; cross-owner and staff-only access remains denied |
 | C2 | Device registration and Wi-Fi configuration/command ACKs work; five recorded scenarios advance frames/GPS; capture cancellation and pause/resume behave as documented |
-| C3/C4 | Every accepted clip has one processed record and linked deployed-model alert; signed audio bytes match the input; selected scenario and model result are distinguishable |
+| C3/C4 | Each of five new replay clips has a processed record and linked loaded-model result; 25 imported classifications remain historical fixtures. Signed audio bytes match the input; scenario selection and model prediction are distinguishable |
 | C5 and recovery | Real archive downloads have stable hashes and restore into fresh local stores; original cloud source preserved; active model/configuration and admin role checks pass |
 | SES | One intended verified recipient receives the expected alert/test email; identity, role and sandbox configuration confirmed without storing addresses in public evidence |
 | Completion | Sanitized UI screenshots/results; trial-owned resources removed and cleanup confirmed; actual credit usage reconciled when billing catches up before another trial |
