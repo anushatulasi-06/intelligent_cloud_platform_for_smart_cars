@@ -54,6 +54,16 @@ if ! sudo docker compose version >/dev/null 2>&1; then
     "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64"
   sudo chmod +x "$plugins/docker-compose"
 fi
+# Optional env_file entries allow a first install with both feeds disabled. Require a
+# parser that supports them before any stop/build/start operation, including on old hosts.
+compose_version="$(sudo docker compose version --short)"
+python3 - "$compose_version" <<'PY'
+import re
+import sys
+match = re.fullmatch(r"v?(\d+)\.(\d+)\.\d+(?:[-+].*)?", sys.argv[1].strip())
+if not match or tuple(map(int, match.groups())) < (2, 24):
+    raise SystemExit("Docker Compose 2.24 or newer is required; upgrade it before rerunning setup.")
+PY
 if ! sudo docker buildx version >/dev/null 2>&1; then
   log "Docker Buildx plugin $BUILDX_VERSION (used by compose build)"
   sudo mkdir -p "$plugins"

@@ -201,8 +201,14 @@ cd backend && python -m pytest     # isolated unit suite; no databases, AWS or C
 cd frontend && npm run build       # the frontend has no unit tests; the build must pass
 ```
 
-The November 28 local checkpoint passed **752 backend tests** in the production image
-(with 10 PostgreSQL-only tests skipped there) and **26 infrastructure tests**. AWS deployment
+The current November 28 native check passed **757 backend tests** (10 PostgreSQL-only tests
+skipped there), all **10 PostgreSQL migration tests** separately, and **43 infrastructure
+tests**. The current-code production runtime also passed **757 tests** (10 skipped), real
+PostgreSQL/MongoDB backup/restore and all-25 refresh before/after replay. The neutral
+[Group 8 C1–C5 team recording](docs/team-demo/CMPE281_Group8_C1-C5_Local_Demo.mp4) passed
+275.80 seconds, 32 scenes and eight audible plays. See the
+[readiness checklist](infra/aws/AWS_TEST_READINESS.md) for evidence and build-method limits.
+Anusha's merge is pending; the authorized AWS credit budget remains **$0**. AWS deployment
 and SES delivery remain unverified.
 
 - The backend tests run on SQLite, mongomock and stubbed S3/SES. They cover every component's

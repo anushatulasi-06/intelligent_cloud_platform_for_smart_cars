@@ -229,6 +229,54 @@ def test_exact_production_ack_refreshes_imported_seed_ids_only_and_preserves_f13
     assert list(feed_db.device_data_records.find()) == before_records
 
 
+def test_production_refresh_retimes_all_25_including_edge_car_and_preserves_import_audit(
+        sql_db, mongo_db, monkeypatch, capsys):
+    from app.db.import_history import _documents
+
+    monkeypatch.setattr(mongo, "get_db", lambda: mongo_db)
+    monkeypatch.setattr(demo, "get_settings", lambda: type("S", (), {"APP_ENV": "production"})())
+    monkeypatch.setenv("DEMO_DATA_REFRESH_ACK", demo.REFRESH_ACK)
+    with postgres.session_scope() as session:
+        session.add(User(id=90, name="Demo fixture owner", email="demo@example.invalid",
+                         role="owner", password_hash="not-a-login"))
+        session.flush()
+        for car_id, car in enumerate(demo.CARS, 1):
+            session.add(Car(id=car_id, owner_id=90, plate=car["plate"], make=car["make"], model=car["model"]))
+    mapping = {car_id: (car_id, 100 + car_id) for car_id in range(1, 5)}
+    for index, source in enumerate(demo.load_seed_alerts(), 1):
+        alert, record = _documents(source, {"sha256": f"{index:064x}", "bytes": 200, "duration_s": .01}, mapping)
+        mongo_db.alerts.insert_one(alert)
+        mongo_db.device_data_records.insert_one(record)
+    before_seeded = {doc["record_id"]: deepcopy(doc) for doc in mongo_db.alerts.find()}
+    before_records = deepcopy(list(mongo_db.device_data_records.find()))
+    assert len(before_seeded) == 25 and any(doc["car_id"] == 1 for doc in before_seeded.values())
+    started = datetime.now(timezone.utc)
+    PositionRepo().add(position(1, started - timedelta(days=1), source=demo.SOURCE))
+    PositionRepo().add(position(1, started, source="carla_replay"))
+    real_alert = {"record_id": "new-replay-record", "car_id": 1, "timestamp": started,
+                  "sound_type": "traffic", "status": "new", "lat": 3, "lon": 4}
+    mongo_db.alerts.insert_one(real_alert)
+    before_car_one = deepcopy(list(mongo_db.car_positions.find({"car_id": 1})))
+    before_real_alert = deepcopy(mongo_db.alerts.find_one({"record_id": "new-replay-record"}))
+
+    demo.main(["--demo-only", "--refresh", "--minutes", "1", "--offline", "1", "4"])
+
+    assert "Moved 25 development-seed alerts" in capsys.readouterr().out
+    ended = datetime.now(timezone.utc)
+    for record_id, original in before_seeded.items():
+        updated = mongo_db.alerts.find_one({"record_id": record_id})
+        assert started - timedelta(minutes=1, seconds=1) <= updated["timestamp"] <= ended
+        assert updated["timestamp"] != original["timestamp"]
+        assert {k: v for k, v in updated.items() if k not in {"timestamp", "lat", "lon"}} == {
+            k: v for k, v in original.items() if k not in {"timestamp", "lat", "lon"}}
+    assert list(mongo_db.device_data_records.find()) == before_records
+    assert list(mongo_db.car_positions.find({"car_id": 1})) == before_car_one
+    assert mongo_db.alerts.find_one({"record_id": "new-replay-record"}) == before_real_alert
+    assert mongo_db.alerts.count_documents({}) == 26
+    for car_id in (2, 3, 4):
+        assert mongo_db.car_positions.count_documents({"car_id": car_id, "source": demo.SOURCE}) == 12
+
+
 def test_refresh_rewrites_demo_history_to_end_now(feed_db):
     repo = PositionRepo()
     stale = position(10, NOW - timedelta(days=1), source=demo.SOURCE)
@@ -270,21 +318,25 @@ def test_refresh_moves_only_development_seed_alerts_into_the_window(feed_db):
 
 
 @pytest.mark.parametrize("source", [None, "carla", "carla_replay"])
-def test_refresh_skips_seed_alerts_and_marked_routes_when_car_has_real_positions(feed_db, source):
+def test_refresh_retimes_seed_alerts_but_preserves_routes_when_car_has_real_positions(feed_db, source):
     repo = PositionRepo()
     repo.add(position(10, NOW - timedelta(days=1), source=demo.SOURCE))
     repo.add(position(10, NOW, source=source))
     feed_db.alerts.insert_one(historical_alert())
     before_positions = deepcopy(list(feed_db.car_positions.find()))
-    before_alerts = deepcopy(list(feed_db.alerts.find()))
+    before_alert = deepcopy(feed_db.alerts.find_one())
+    started = datetime.now(timezone.utc)
     demo.main(["--demo-only", "--refresh", "--minutes", "1"])
     assert list(feed_db.car_positions.find()) == before_positions
-    assert list(feed_db.alerts.find()) == before_alerts
+    updated = feed_db.alerts.find_one()
+    assert updated["timestamp"] >= started - timedelta(minutes=1, seconds=1)
+    assert {k: v for k, v in updated.items() if k not in {"timestamp", "lat", "lon"}} == {
+        k: v for k, v in before_alert.items() if k not in {"timestamp", "lat", "lon"}}
 
 
 @pytest.mark.parametrize("has_route", [False, True])
 @pytest.mark.parametrize("record_id", ["real-record", "replay-record", None])
-def test_refresh_never_rewrites_cars_with_non_seed_alerts(feed_db, has_route, record_id):
+def test_refresh_preserves_non_seed_alerts_and_routes_while_retiming_seed(feed_db, has_route, record_id):
     if has_route:
         PositionRepo().add(position(10, NOW - timedelta(days=1), source=demo.SOURCE))
     feed_db.alerts.insert_many([historical_alert(),
@@ -292,9 +344,14 @@ def test_refresh_never_rewrites_cars_with_non_seed_alerts(feed_db, has_route, re
                                 "trigger": "traffic", "status": "new", "lat": 3, "lon": 4}])
     before_positions = deepcopy(list(feed_db.car_positions.find()))
     before_alerts = deepcopy(list(feed_db.alerts.find()))
+    started = datetime.now(timezone.utc)
     demo.main(["--demo-only", "--refresh", "--minutes", "1"])
     assert list(feed_db.car_positions.find()) == before_positions
-    assert list(feed_db.alerts.find()) == before_alerts
+    assert feed_db.alerts.find_one({"_id": before_alerts[1]["_id"]}) == before_alerts[1]
+    updated = feed_db.alerts.find_one({"_id": before_alerts[0]["_id"]})
+    assert updated["timestamp"] >= started - timedelta(minutes=1, seconds=1)
+    assert {k: v for k, v in updated.items() if k not in {"timestamp", "lat", "lon"}} == {
+        k: v for k, v in before_alerts[0].items() if k not in {"timestamp", "lat", "lon"}}
 
 
 def test_retime_never_reaches_seed_record_on_car_outside_natural_key_scope(feed_db):
@@ -307,17 +364,23 @@ def test_retime_never_reaches_seed_record_on_car_outside_natural_key_scope(feed_
     assert list(feed_db.car_positions.find({"car_id": 12})) == old_positions
 
 
-def test_retime_rechecks_real_telemetry_arriving_during_route_lookup(feed_db, monkeypatch):
+def test_retime_reads_real_telemetry_without_mutating_it(feed_db, monkeypatch):
     feed_db.alerts.insert_one(historical_alert())
     PositionRepo().add(position(10, source=demo.SOURCE))
-    before = deepcopy(list(feed_db.alerts.find()))
+    before = deepcopy(feed_db.alerts.find_one())
     track = PositionRepo.track
     def real_position_arrives(repo, *args):
         repo.add(position(10, source="carla_replay"))
         return track(repo, *args)
     monkeypatch.setattr(PositionRepo, "track", real_position_arrives)
-    assert demo.retime_seeded_alerts(1, NOW, {10}) == 0
-    assert list(feed_db.alerts.find()) == before
+    assert demo.retime_seeded_alerts(1, NOW, {10}) == 1
+    updated = feed_db.alerts.find_one()
+    assert updated["timestamp"] == NOW - timedelta(minutes=1)
+    assert {k: v for k, v in updated.items() if k not in {"timestamp", "lat", "lon"}} == {
+        k: v for k, v in before.items() if k not in {"timestamp", "lat", "lon"}}
+    assert feed_db.car_positions.count_documents({"car_id": 10}) == 2
+    actual = feed_db.car_positions.find_one({"source": "carla_replay"})
+    assert {k: v for k, v in actual.items() if k != "_id"} == position(10, source="carla_replay")
 
 
 def test_live_refresh_hands_over_to_new_real_alerts(feed_db):

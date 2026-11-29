@@ -1,0 +1,323 @@
+{
+  "team": "Group 8",
+  "environment": "Local only; AWS and SES were not accessed",
+  "reviewed_parent": "a315410",
+  "ui_api_baseline": "e04f447",
+  "entire_frontend_and_public_response_schemas_match_baseline": true,
+  "tested_changed_source_sha256": {
+    "backend/app/schemas/alerts.py": "88a699dd8bfcf0250b05fa81f2be7472780ac573da40a4cb90dbc42dd5441a51",
+    "backend/app/schemas/device_data.py": "93594c68ef581b8a5e45e2c776d30b65013d751d4457bf9ce7b9ae8efa5fac93",
+    "backend/app/schemas/history.py": "1b235de0fa351b38801edecc9d290aa03b2b35ef94621f6fb01e51464d2110a6",
+    "backend/tests/test_alerts.py": "885d962e6aa3fc789c5b921f33474f2ddea997a616527562efc254ecf9d0da6b",
+    "backend/tests/test_demo_data_safety.py": "4e5065680350ec3fcda6d39058b48b3c1c6779e01091f947292234a3cb54aa06",
+    "backend/tests/test_device_data.py": "466164ab78ea3538c3a9ddddfe1227e52ea69c124b8af14c3e298e2019f1854c",
+    "backend/tests/test_import_history.py": "b3233ad79e7d08b3bb80203bc2ecf40ac1b287bc82161e99d80e4dac65e9d343",
+    "frontend/src/pages/alerts/AlertDetailPage.jsx": "7d4db6ef034fdb7b3bd610dfe9c82ff964783c82966074e8d6785509036f8aa3",
+    "frontend/src/pages/alerts/AlertsPage.jsx": "46feb8e209ca151562eb0f1a934920fcb37d806254d04cd235c892674317864d",
+    "frontend/src/pages/devices/DeviceDataTab.jsx": "aefd532c7e0fb89713998a2e6d96eca47f46e1b9f655e4bb621298d0e18f223b",
+    "scripts/demo_data.py": "f451e52bccb41fc881737cd7323fc40e9653d1186f7f0b399ff957efd87aa51f",
+    "scripts/record_local_demo.cjs": "dbb18006578a36236b97764d0706efdd37db9be8aef65b097c5e4e129d8f1f95",
+    "scripts/verify_history_local.py": "db02875794a29a30e1c0aa43c38170c27dc5dc913d665438978be6bba6e39d67",
+    "scripts/verify_production_local.py": "7ee42cf8a24133c242ec5e20ca7baf52921fdafa9453b7fb317e3fc679a34ae0",
+    "infra/aws/backend.env.production.example": "51313275be1fd1744db4a2e91f130bd8a9a48bdf3f2a792e313f4decae4d4541",
+    "infra/aws/docker/docker-compose.yml": "71410ac06501b7f55a410e0724b2bbb0fb2512e2eabcd4d47248740a02f8a75f",
+    "infra/aws/docker/setup_ec2_docker.sh": "8f1b5c0fe24328999bc4871b1e415cd8e42ef73b033ea6f7c6aa3533ef789e6e",
+    "infra/aws/edge.env.example": "035345459ca123d0bfb6cd9fb2aad7785de6a6ed81690c4b326c201f635a0b5f",
+    "infra/aws/tests/test_safety.py": "dd5384865d5f3dcee29c08ed596a05a8be13af5a49e02591c12b9c38f1eab60f",
+    "infra/aws/tests/test_compose_config.py": "064c87a6c38632711b3a245e7ba6c62069b9c2d82053b87bed6f431aa04dd5ba",
+    "infra/aws/tests/test_database_tls.py": "40c0c662a11e2c91e94c3be6673a6f7476096ca4fc4590f6ba36147baa5e83a2",
+    "infra/aws/validate_production_env.py": "f9d50b73e5b9941733f3a7342a13c12694263dbca3f5dc917be658ae5c6e7d3b"
+  },
+  "tests": {
+    "native_backend_passed": 757,
+    "native_backend_skipped": 10,
+    "postgres_migrations_passed": 10,
+    "infrastructure_passed": 43,
+    "production_runtime_backend": {
+      "total": 767,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 10,
+      "passed": 757
+    },
+    "production_pip_check": "No broken requirements found."
+  },
+  "production_images": {
+    "api": {
+      "Id": "sha256:d8534ffa024e47a02be83d92f2064af51e4cbfc04e243fbc5a80cb557fa812c0",
+      "RepoTags": [
+        "autosound-production:team-review-nov28"
+      ],
+      "Architecture": "amd64",
+      "Os": "linux"
+    },
+    "postgres": {
+      "Id": "sha256:74b11758bfe1b381b55d2628584c663bac5d029c7e40b15ee00ec631134eb2bc",
+      "RepoTags": [
+        "postgres:16-bookworm"
+      ],
+      "Architecture": "amd64",
+      "Os": "linux"
+    },
+    "mongo": {
+      "Id": "sha256:11426daab9bc9efd469d663da0bd9cf10320e42cb25058f7219a6f513aeaae80",
+      "RepoTags": [
+        "mongo:7.0"
+      ],
+      "Architecture": "amd64",
+      "Os": "linux"
+    },
+    "minio": {
+      "Id": "sha256:be5e85e455b5c3b793baeaaaca37602d9f7f1e81dc262dda6c234aba13b0809a",
+      "RepoTags": [
+        "autosound-production-minio:local-nov23"
+      ],
+      "Architecture": "amd64",
+      "Os": "linux"
+    },
+    "frontend": {
+      "Id": "sha256:6e752893ff2309a2d0de4d45ad6eec5ae7063c44eeb8aff04b547cff67ee9e5c",
+      "RepoTags": [
+        "autosound-production-frontend:team-review-nov28"
+      ],
+      "Architecture": "amd64",
+      "Os": "linux"
+    }
+  },
+  "image_build_method": "Current backend copied onto unchanged cached production runtime and dependencies; frontend freshly built offline with installed dependencies and packaged on cached nginx. No fresh dependency download/build was verified.",
+  "cached_api_runtime_base_id": "sha256:7b0e82550c4ec252fde8419daae035c37c465a893cf1ca6d7a4e822ed014d655",
+  "historical_original_audio_files": 25,
+  "historical_original_audio_bytes": 213006796,
+  "refresh_before_replay": {
+    "status": "passed",
+    "production_settings": true,
+    "exact_rewrite_ack_used": true,
+    "missing_ack_checked_this_phase": true,
+    "missing_ack_denied_without_writes": true,
+    "historical_record_ids_preserved": 25,
+    "historical_predictions_keys_and_provenance_unchanged": true,
+    "historical_f13_records_byte_identical": true,
+    "audio_objects_sha256_verified": 25,
+    "audio_bytes_verified": 213006796,
+    "refreshed_route_points_per_car": {
+      "1": 1440,
+      "2": 1440,
+      "3": 1440,
+      "4": 1440
+    },
+    "protected_car_ids_preserved": [],
+    "nonseed_alerts_byte_identical": true,
+    "real_telemetry_byte_identical": true,
+    "preserved_nonseed_alert_count": 0,
+    "preserved_real_position_count": 0,
+    "demo_alert_timestamps_refreshed": true,
+    "seed_alerts_retimed": 25,
+    "protected_car_seed_alerts_retimed": 0,
+    "only_permitted_alert_changes": [
+      "timestamp",
+      "lat",
+      "lon"
+    ],
+    "import_idempotency_checked_before_refresh": true
+  },
+  "refresh_after_replay": {
+    "status": "passed",
+    "production_settings": true,
+    "exact_rewrite_ack_used": true,
+    "missing_ack_checked_this_phase": false,
+    "missing_ack_denied_without_writes": null,
+    "historical_record_ids_preserved": 25,
+    "historical_predictions_keys_and_provenance_unchanged": true,
+    "historical_f13_records_byte_identical": true,
+    "audio_objects_sha256_verified": 25,
+    "audio_bytes_verified": 213006796,
+    "refreshed_route_points_per_car": {
+      "2": 1440,
+      "3": 1440,
+      "4": 1440
+    },
+    "protected_car_ids_preserved": [
+      1
+    ],
+    "nonseed_alerts_byte_identical": true,
+    "real_telemetry_byte_identical": true,
+    "preserved_nonseed_alert_count": 6,
+    "preserved_real_position_count": 82,
+    "demo_alert_timestamps_refreshed": true,
+    "seed_alerts_retimed": 25,
+    "protected_car_seed_alerts_retimed": 7,
+    "only_permitted_alert_changes": [
+      "timestamp",
+      "lat",
+      "lon"
+    ],
+    "import_idempotency_checked_before_refresh": true
+  },
+  "recovery": {
+    "real_backup": true,
+    "archives": {
+      "postgres": {
+        "bytes": 27416,
+        "sha256": "1b5fd5bf23c9bd6ca433d222b532d8e952da52aff77831f6ce8a751d67d1000b"
+      },
+      "mongo": {
+        "bytes": 184284,
+        "sha256": "134ca682f56a15734ef7558b46e87aaee81985695ef7bbb5041738c5a1d37ebe"
+      }
+    },
+    "postgres_restore": "passed",
+    "mongo_restore": "passed",
+    "original_source_preserved": true,
+    "consistency": "Quiescent application data; sequential PG/Mongo dumps, not an atomic cross-store snapshot"
+  },
+  "recording": {
+    "team": "Group 8",
+    "title": "CMPE 281 Group 8 \u00b7 Intelligent Cloud Platform for Smart Cars \u00b7 C1\u2013C5",
+    "path": "docs/team-demo/CMPE281_Group8_C1-C5_Local_Demo.mp4",
+    "sha256": "8252a209b71f09c28d766ff7e17fd0d6ea9faa2ec880872d51095a7878a731c5",
+    "duration_seconds": 275.8,
+    "video_codec": "h264",
+    "audio_codec": "aac",
+    "scenes": 32,
+    "audible_app_audio_plays": 8,
+    "device_registration": {
+      "id": 6,
+      "car_id": 1,
+      "saved_through_ui": true,
+      "one_time_credential_concealed": true,
+      "removed_after_demonstration": true
+    },
+    "alerts_drawer": {
+      "opened": true,
+      "mark_seen_cleared_header_count": true
+    },
+    "alert_lifecycle": {
+      "alert_id": "6b0b82540ffcc015a00eaaee",
+      "source": "Fresh replay generated during this recording",
+      "transitions": [
+        "new",
+        "acknowledged",
+        "resolved"
+      ],
+      "actions": "Actual F12 UI row controls"
+    },
+    "privacy_visually_reviewed": true,
+    "full_decode_passed": true,
+    "current_ui_review_branch_not_yet_merged": true,
+    "limitations": [
+      "Local rehearsal, not EC2 evidence",
+      "Recorded CARLA footage, not a live CARLA server",
+      "External map tiles intentionally unavailable in isolated local network",
+      "Backup UI is simulated; real recovery is verified separately"
+    ]
+  },
+  "cleanup": {
+    "native": {
+      "owned_processes_stopped": true,
+      "errors": [],
+      "temporary_stores_removed": true
+    },
+    "production": {
+      "owned_containers_and_anonymous_volumes_removed": true,
+      "owned_internal_network_removed": true,
+      "errors": [],
+      "existing_resources_pruned": false
+    },
+    "recording": {
+      "owned_processes_stopped": true,
+      "errors": [],
+      "temporary_stores_removed": true
+    },
+    "image_unit_owned_container_removed": true,
+    "dedicated_local_docker_daemon_stopped": true
+  },
+  "aws": {
+    "authorized_actions": 0,
+    "credits_used_by_this_followup": 0,
+    "deployments": 0,
+    "ses_messages_sent": 0,
+    "current_account_plan_or_balance_checked": false,
+    "pending": [
+      "Anusha review and merge",
+      "Separate account-owner authorization, budget and time window",
+      "Private SES own-email mapping and Oregon identity verification",
+      "Actual AWS stores/IAM/tunnel/capacity/SES delivery trial",
+      "Actual AWS team recording and full teardown",
+      "Presentation start/end time and separate deployment window"
+    ]
+  },
+  "deployment_preflight": {
+    "real_compose_config_tests_passed": 4,
+    "compose_parser_version": "5.7.0",
+    "parser_environment": "No network namespace route; nonexistent Docker socket; config only",
+    "all_profiles_parse_without_optional_edge_settings": true,
+    "enabled_feeds_still_require_private_settings_before_installation": true,
+    "backend_settings_remain_mandatory": true,
+    "old_compose_rejected_before_feed_controls_or_builds": true,
+    "non_loopback_database_verified_tls_required": true,
+    "local_ca_readability_and_certificate_parsing_required": true,
+    "database_host_override_queries_rejected": true,
+    "api_and_position_feed_share_read_only_ca_mount": true,
+    "aws_tls_handshake_verified": false,
+    "vpc_outbound_routing_and_retained_resource_cleanup_documented": true
+  },
+  "local_database_tls": {
+    "status": "passed",
+    "scope": "Local PostgreSQL TLS and real application pg_dump; not AWS/RDS proof",
+    "checks": {
+      "trusted_ca_and_matching_hostname": {
+        "status": "passed",
+        "ssl": true,
+        "protocol": "TLSv1.3"
+      },
+      "wrong_ca": {
+        "status": "passed",
+        "connection_rejected": true,
+        "tls_diagnostic_confirmed": true
+      },
+      "wrong_hostname": {
+        "status": "passed",
+        "connection_rejected": true,
+        "tls_diagnostic_confirmed": true
+      },
+      "application_dump_and_pg_restore_catalog": {
+        "status": "passed",
+        "archive_format": "PostgreSQL custom",
+        "archive_bytes": 1853,
+        "archive_sha256": "1c7b2af566342cbffb2e8bece594b6c581568c758e704d3986629cadb1604ae0",
+        "sentinel_schema_and_data_listed": true,
+        "sslmode": "verify-full"
+      },
+      "dump_wrong_ca": {
+        "status": "passed",
+        "dump_rejected": true
+      },
+      "dump_wrong_hostname": {
+        "status": "passed",
+        "dump_rejected": true
+      }
+    },
+    "no_aws_or_external_network": true,
+    "network": {
+      "interfaces": [
+        "lo"
+      ],
+      "separate_network_namespace": true,
+      "external_route_unreachable": true
+    },
+    "versions": {
+      "postgres": "postgres (PostgreSQL) 16.15",
+      "openssl": "OpenSSL 4.1.0 23 Oct 2026 (Library: OpenSSL 4.1.0 23 Oct 2026)",
+      "psycopg2": "2.9.13 (dt dec pq3 ext lo64)",
+      "libpq": 170011
+    },
+    "dump_implementation": {
+      "path": "backend/app/services/maintenance_service.py:_dump_postgres",
+      "source_sha256": "63bf046c8ecb46aeee2228ef2db6b9a410639f05da7fd0316aa6e32a1a3e0309"
+    },
+    "cleanup": {
+      "owned_server_stopped": true,
+      "temporary_database_certificates_keys_and_archives_removed": true
+    }
+  }
+}

@@ -4,84 +4,112 @@ Author: Rishi Sheth. Reviewed baseline: `cd5b022`, now on main. **Review only; a
 consumption remain $0.** This is a proposal, not permission to create resources, probe stores,
 send email or deploy. No account balance, identifier, recipient or credentials are recorded.
 
-## What is already proved
+## Current compatibility follow-up
 
-The November 28 review combines the historical/private-recipient follow-up with Anusha's
-`feature/deployment` commit `e04f447`. That commit was not on remote main when fetched;
-main still has `cd5b022`. The combined work stays on `fix/aws-local-safety-replay` for review.
+The review stays on `fix/aws-local-safety-replay`; remote main is `cd5b022` and Anusha's
+UI baseline is `origin/feature/deployment` at `e04f447`. No changes are committed directly to
+main. Anusha will review and merge the branch after the requested corrections.
 
-Anusha's requested production refresh now requires the exact private
-`DEMO_DATA_REFRESH_ACK=I_UNDERSTAND_DEMO_DATA_REWRITE`; missing consent is refused before
-database access and by installer preflight. The edge template and both guides document
-private bootstrap device keys, starting both feeds together, refresh/restart timing and
-preserved historical `record_id`s. The refresh also protects historical alerts on cars with
-real telemetry or non-seed alerts; their original implementation did not consistently do so.
-This changes eligible demo display times/routes, not predictions, audio or F13 capture times.
-Import and verify idempotence before refresh; a later importer deliberately refuses retimed
-contents rather than replacing them.
+The entire frontend and the public alert/record response schemas now match her UI/API
+baseline exactly. The extra F7 download line and F7/F12/F13 historical notices are removed;
+her original native audio player remains. `import_provenance` is retained internally for
+historical-import auditing, not added to ordinary public responses. Historical predictions
+remain fixtures; the team recording explains their distinction from new loaded-model results.
 
-The new production image passed **752 backend tests** with networking disabled, **10 skipped**;
-the unchanged PostgreSQL migration suite has its separate prior passing evidence below.
-All **26 infrastructure tests passed** without networking. The current production-image
-integration passed all 25 original historical WAVs, five fresh replay inferences, guarded
-refresh before/after replay, and actual PostgreSQL/MongoDB backup/restore. First refresh
-created 1,440 marked points for each of four demo cars; the second preserved the replay
-car's entire history, all six non-seed alerts and 80 actual replay points. Owned local Docker
-resources were removed and the dedicated test daemon was stopped. These are local results.
-The isolated application/browser run also passed C1–C5, private access, all five replay
-scenarios, pause/resume, preview failure recovery and Cloud Staff read-only monitoring.
-The UI cleanup removed an explanatory replay notice; the verifier now waits for the retained
-truthful replay source label instead. No scenario assertions were removed.
-See [the November 28 sanitized results](evidence/local-refresh-nov28.json); full local evidence
-is under `outputs/aws-readiness-nov28/` (`image-unit`, `application-final`, `production-final`).
+Acknowledged `--refresh` again moves **all 25 seed alerts, including car 1's seven alerts**.
+Original IDs, audio, classifications, import audit metadata and F13 capture records remain
+intact. Actual replay/real positions and non-seed alerts are preserved. Only this feed's
+eligible marked position routes are rebuilt. The production acknowledgement still fails
+before database access. Import and verify idempotence before refreshing; an importer refuses
+retimed contents rather than replacing them.
 
-Still pending: review/merge of this combined branch, private sender/recipient choices and the
-presentation time/required uptime on December 2, and later account-owner authorization for a defined cloud window. Then verify
-current Free-plan/eligible credits and actual regional service settings, create/configure the
-reviewed resources, exercise real integrations and SES, record the actual tunnel demo, and
-confirm full cleanup and delayed billing. Every account/resource step remains prohibited now.
-The requested code changes add no new AWS service; the dated two-hour estimate below remains
-about $0.54 with a proposed $1 planning allowance, not a hard cap. Current allowance is $0.
+The current isolated application run passed **757 backend tests** (10 skipped), all **10 real
+PostgreSQL migration tests**, historical25 signed audio checks and the full C1–C5 API/browser
+walkthrough with five new replay/model results. **43 infrastructure tests** passed without
+networking. The current-code production runtime also passed **757 tests** (10 skipped) and
+`pip check`. The current production integration passed real PostgreSQL/MongoDB dumps and
+restores, source-preservation checks, historical audio checks and refresh before/after replay.
+Both phases retimed all 25 original seed alerts; the second included all seven on replay car 1
+while preserving its entire position history and six non-seed alerts.
 
-The historical/private-recipient November 24 checkpoint is in `outputs/historical-local-nov24/`:
+The new **275.80-second Group 8 team demo** passed: 32 scenes, five fresh model-linked replay
+results and eight audible app-audio plays. F4 actually saves a disposable device with its key
+concealed; F6, the new-alerts drawer and F12 Ack/Resolve are included. Full media decode,
+audio timing, privacy checks, post-recording historical checks and owned-resource cleanup
+passed. This is the corrected review-branch take, not a claim that main has been merged.
 
-- `final-image-unit/`: **724 backend tests passed, 10 PostgreSQL tests skipped** inside the
-  production image without networking; all **10 migration tests passed** separately under
-  `native/`. Infrastructure: **18 passed**.
-- `final-production/verification.json`: nginx/private JWT, 25 historical alerts and linked F13
-  records with byte-identical original audio, five fresh replay uploads/model results,
-  changing recorded camera/GPS and genuine database restores. Private owner-email configuration
-  also passed; owned test resources were removed.
-- The earlier `outputs/cmpe281-replay-local-nov24/` 646-test baseline remains separate evidence.
-  The optional full walkthrough was incomplete at that checkpoint; the successful November 28
-  local rehearsal below supersedes those failed takes without changing their failure evidence.
+Review the [team MP4](../../docs/team-demo/CMPE281_Group8_C1-C5_Local_Demo.mp4) and
+[sanitized current results](evidence/team-review-nov28.json). Full local logs/JUnit, original
+capture and privacy-review frames are under `outputs/team-review-nov28/`.
 
-These establish local production-image behavior, not a working AWS deployment. Replay uses
-bundled recorded CARLA footage and requires neither a GPU nor a live CARLA server.
+The production test image overlays the current backend on the previously tested, locally
+cached runtime (`7b0e82550c4e…`); its dependencies and backup tools are unchanged. The current
+frontend is freshly built with the installed dependencies and packaged on cached nginx.
+Build steps use `--network=none` and `--pull=false`. A fresh from-scratch package build was
+not performed: the offline cold package-cache attempts were refused by missing network
+access. This validates current code in the existing production runtime, not future unlocked
+dependency downloads. Reverify if dependency versions or runtime packages change.
 
-Shareable, sanitized evidence is committed with this packet:
-[historical/private-recipient results](evidence/historical-local-nov24.json) and
-[the recorded-replay UI screenshot](evidence/recorded-replay-nov24.png).
-They contain synthetic application fixtures only; no AWS account details, balances, email
-addresses, private credentials or signed URLs. Full local logs/JUnit remain in the evidence bundle.
+The final deployment review also fixes first-install Compose parsing when the optional feed
+settings are absent; enabled feeds still require validated private settings before installation.
+Real offline Compose parsing covers all profiles and the API/position-feed read-only RDS CA
+mounts. Remote database preflight requires verified TLS and a readable, parseable CA bundle;
+the URL, migrations and real backup tool retain the same certificate settings. The guides
+now include VPC/internet-routing prerequisites and complete retained-volume/S3 cleanup.
+An isolated PostgreSQL 16 TLS run also passed: trusted CA/hostname connection, rejection of
+wrong CA and hostname, a genuine application `pg_dump`/`pg_restore` catalog check, and dump
+rejection with either bad TLS setting. Its temporary keys, stores and archives were removed.
+This proves the local client path; no RDS connection or AWS certificate download occurred.
 
-Active Free-plan status and credit availability were rechecked read-only on November 24.
-No resource inventory was queried. Recheck plan, expiry, eligible credits and permissions
-immediately before launch; actual cloud configuration remains unverified.
+All test services are disposable, network-isolated and use local stores/dummy AWS credentials.
+SES is disabled. These results establish local readiness, not AWS connectivity, SES delivery,
+regional eligibility, available credits or measured EC2 capacity. No AWS account has been
+accessed during this follow-up and the current authorized AWS allowance remains **$0**.
 
-| Area | Proven locally | Still required for an AWS trial |
-|---|---|---|
-| Build/capacity | Python 3.12, CPU Torch 2.5.1, images/tools execute | Oregon AMI/type eligibility, quota, capacity and measured host memory/disk |
-| Private access | Secret validation, bootstrap, JWT roles, loopback ports, guards | Actual private settings, secret retention, SSH-only group, tunnel/CORS, instance role |
-| Databases | Real PostgreSQL 16/MongoDB 7 migrations and restores | RDS TLS/restricted-user privileges; Atlas M0 availability, TLS, permissions/allowlist |
-| S3/IAM | MinIO writes, signed bytes and archives | AWS bucket region/privacy and required prefix/list/read/write permissions |
-| C2/C3/C4 | Commands, five replay captures and real inference | Same flow through actual RDS, Atlas and AWS S3, including failures/capacity |
-| C5 | Full local schema/data/BSON/index/sequence comparisons | Managed-store dump permissions/TLS and S3 transfers; restore locally, not into another cloud DB |
-| SES | Private owner-recipient configuration, no delivery attempted | Region, verified identities, sandbox/IAM and received mail; budget emails are separate |
-| Plan/credits | Read-only account check; dated estimate | Fresh eligibility/expiry/allowance checks; no account-specific values belong in this packet |
+## Confirmed team plan and remaining gates
 
-The actual private settings and AWS integrations remain unverified. If a service/type or Atlas
-free tier is unavailable, stop and review; do not upgrade to Paid or add paid services as a workaround.
+Anusha has supplied the SES identity decision: use the account owner's chosen private email
+as **both sender and primary owner recipient in Oregon (`us-west-2`)**. The actual address
+stays outside Git. Verify it during the later authorized window, use `--owner-emails-file`
+before empty-database bootstrap, and enable only car 1's intended email category for one
+fresh test event. Confirm arrival in inbox/spam, then disable it before more bulk scenarios.
+Budget-notification email verification is separate from SES verification.
+
+Use a common Group 8 C1–C5 recording with neutral team captions. The current local recording
+adds the F6 fleet dashboard, F12 Ack/Resolve, alerts drawer and a real saved F4 test device
+with its one-time key concealed. It preserves Anusha's current UI. A later actual AWS take
+uses the same team title with an explicit AWS environment label; never relabel a local take
+as EC2 evidence. No new AWS recording or SES delivery is claimed now.
+
+The sequence is two separately authorized windows: first a bounded trial with the recorded
+backup demo and complete teardown, then a fresh presentation deployment on the evening of
+December 1 or morning of December 2. Keep that second deployment through the end of the
+presentation, start both simulator feeds shortly before presenting, and fully tear down
+afterward. Exact presentation time/required uptime and each window's credit allowance still
+need the account owner's decision. Neither window is authorized by a teammate's request.
+
+Before starting AWS, Anusha must merge the reviewed revision and the owner must approve a
+positive allowance/window. Only then check the active Free plan, eligible credit balance and
+expiry, Oregon quota/capacity, and actual EC2/RDS/Atlas M0/S3/IAM/SES/tunnel settings. Prepare
+private secrets, owner-email mapping and bootstrap device keys outside Git. Stop if the free
+plan/service eligibility is insufficient; never upgrade to Paid or add paid services as a
+workaround. Nothing in this packet authorizes cloud operations now.
+
+## Earlier November 28 checkpoint
+
+The pre-compatibility checkpoint at `a315410` passed 752 production-image backend tests
+(10 skipped), 26 infrastructure tests, historical import, five new replay results and genuine
+local database backup/restore. Its 232.28-second, 26-scene rehearsal used individual framing
+and is superseded by the team recording. Its old refresh preserved seed alerts on the replay
+car; that behavior is deliberately restored to all-25 retiming above. Preserve the old logs
+as dated evidence, not as proof of the new tree.
+
+The November 24 checkpoint passed 724 production-image tests (10 skipped), 10 separate
+PostgreSQL migrations and 18 infrastructure tests. The older 646-test checkpoint remains
+separate. See [historical/private-recipient evidence](evidence/historical-local-nov24.json) and
+[the earlier refresh checkpoint](evidence/local-refresh-nov28.json). Full local logs are under
+`outputs/historical-local-nov24/` and `outputs/aws-readiness-nov28/`; these contain no evidence
+of an actual AWS deployment.
 
 ## One bounded two hour trial
 
@@ -164,13 +192,13 @@ Anusha reviewed `cd5b022` and approved its merge; that exact baseline is now on 
 confirmed Option B with the private SSH tunnel, fresh AWS/Atlas resources and the 4 GB
 `c7i-flex.large` candidate with one API worker. This is her expected sizing, not a measured
 cloud-capacity result. The 25 historical alerts/audio are required in addition to five new
-replay alerts. SES sender/recipient verification is not complete; the intended recipient will
-be provided privately later. Her proposed sequence is a two-hour trial with full cleanup,
+replay alerts. SES verification is not complete; the owner will use one privately chosen email as both
+sender and primary-owner recipient in Oregon. Her proposed sequence is a two-hour trial with full cleanup,
 then a fresh deployment shortly before the demo, removed afterward. Canvas now lists the
 demo/presentation on December 2; the presentation time and later deployment duration are not
 supplied. Neither event has an authorized credit allowance.
 
-Before either future cloud window, the owner still needs the intended private SES identities,
+Before either future cloud window, the owner must stage that chosen SES address privately,
 the scheduled presentation time/required uptime, and a reviewed credit allowance for that window. Real cloud
 resource settings, permissions and connections are established and verified only during the
 authorized trial. Keep all credentials and account identifiers out of group text and evidence.
@@ -204,7 +232,7 @@ are documented in [HISTORICAL_IMPORT.md](HISTORICAL_IMPORT.md).
 Its production-image checkpoint passed 724 backend tests, 10 separate PostgreSQL migration
 tests, 18 infrastructure tests, the complete 25-alert/byte-identical-audio import and five new
 replay results, plus real backup/restore. The subsequent November 28 full local walkthrough
-passed as described below. A real AWS/tunnel recording belongs to the later authorized work,
+passed as described above. A real AWS/tunnel recording belongs to the later authorized work,
 not to this local evidence.
 
 Ready for a controlled AWS attempt means local evidence is green, the written configuration
@@ -229,7 +257,7 @@ account details are retained.
 | Course item | Confirmed requirement | Current status |
 |---|---|---|
 | [Smart Cars / Option 2](https://sjsu.instructure.com/courses/1633357/assignments/7867844) | The project must be demonstrated on Amazon EC2; integrated team presentation includes PPTs and a scenario demo video | Local proof is complete; an actual authorized EC2 demo remains required. Recorded CARLA replay must stay labelled as replay |
-| [Project demo and presentation](https://sjsu.instructure.com/courses/1633357/assignments/7867850) | **December 2, 2026, 11:59 PM**; 5 points; Canvas text/media/file submission | Team slides and current integrated scenario video are not present in the reviewed repo. Confirm the actual presentation time; the deadline is not a meeting appointment |
+| [Project demo and presentation](https://sjsu.instructure.com/courses/1633357/assignments/7867850) | **December 2, 2026, 11:59 PM**; 5 points; Canvas text/media/file submission | The current local team rehearsal is included. Team slides and actual EC2 scenario video remain pending. Confirm the actual presentation time; the deadline is not a meeting appointment |
 | [Project Package and Report](https://sjsu.instructure.com/courses/1633357/assignments/7867846) | **December 11, 2026, 11:59 PM**; 4 points; programs, final report, demo videos and all project documents/code in the linked Drive folder | Final IEEE report, slides, current cloud video and final combined package still pending. Use December 11; the older project brief says December 16 |
 | [Individual Deliverable 3](https://sjsu.instructure.com/courses/1633357/assignments/7867834) | UI/backend component implementation, unit demonstration and uploaded scenario video; AI work also needs model management/deployment | Canvas lists the individual ZIP and MP4 submitted November 11. The assignment is locked; these older files do not represent the current team build |
 | [Individual Lab 2](https://sjsu.instructure.com/courses/1633357/assignments/7867839) | **December 2, 2026, 11:59 PM**; 5 points; separate Google App Engine/other-cloud lab screen recording plus DOC/PDF procedure/report with screenshots | A separate assignment, not satisfied by this Smart Cars AWS package. No cloud lab actions or submission performed in this review |
@@ -276,25 +304,25 @@ Yes: capture a current integrated **screen recording**, keep the original take a
 export plays with audible scenario clips and narration. Include a concise architecture/commit
 intro, private owner/IoT/Cloud role flows, C2 registration/Wi-Fi/command behavior, both feeds,
 changing replay camera/GPS, five captured/processed sounds and model results, historical audio,
-F13 linkage, model administration, database/storage/backup and real recovery evidence. Rishi's
-contribution should be clearly identified. Hide passwords, device keys, private settings,
+F13 linkage, model administration, database/storage/backup and real recovery evidence. Use neutral Group 8 framing throughout; present C1–C5 equally. Contribution notes for
+individual grading belong in separate individual materials. Hide passwords, device keys, private settings,
 bootstrap bundles, personal addresses, account identifiers and signed URLs before capture.
 Recording the tested code/unit output briefly is recommended while the grading question is open.
-For the final C2 demonstration, save and edit a disposable test device rather than only opening
-the form; keep its generated key concealed. Show the command acknowledgement separately from
-F13 processing and the resulting model alert. The local rehearsal previews registration fields.
+The current local team demonstration saves a disposable F4 device with its one-time key
+concealed, shows F6 and the alerts drawer, and uses real F12 Ack/Resolve controls. It uses the
+common title **CMPE 281 Group 8 · Intelligent Cloud Platform for Smart Cars · C1–C5** without
+individual ownership credits. Its opening, captions, filename and result identify local
+services and recorded CARLA inputs. Authentication and credential dialogs remain hidden.
 
-The November 28 local recorder produced a **verified 232.28-second captioned rehearsal**:
-26 scenes, five fresh replay results and eight audible app-audio plays. H264/AAC export,
-continuous silence/audio timing, privacy masking and post-recording historical checks passed;
-the disposable stores/processes were removed. The MP4 and verification are in
-`outputs/aws-readiness-nov28/recording-rehearsal-release/video/`. The video labels itself local
-and the backup UI as simulated; the separate production test proves genuine restore.
-Its fixed local-rehearsal label is not EC2 evidence. Use an accurately labelled capture for
-the later authorized cloud work; that recording remains pending.
-OBS, FFmpeg and FFprobe are installed locally, and the evidence drive has ample free space.
-OBS window/audio/narration settings still need a short local preflight before the authorized
-trial; do not repurpose the fixed local-rehearsal caption as an EC2 label.
+The verified export is [CMPE281_Group8_C1-C5_Local_Demo.mp4](../../docs/team-demo/CMPE281_Group8_C1-C5_Local_Demo.mp4):
+275.80 seconds, 32 scenes, five fresh replay/model results and eight audible app-audio plays.
+The backup UI is explicitly simulated; the separate current production-runtime test proves
+genuine recovery. The older 232.28-second individual take remains archived as prior evidence.
+After Anusha merges, confirm the merged application tree matches this tested tree; record
+again if the merge changes behavior. The actual AWS/tunnel recording is still pending and
+must use the same team title with an actual AWS environment label. Do not relabel this local
+MP4. OBS/FFmpeg/FFprobe are installed; actual AWS window/audio/narration setup still needs its
+short authorized preflight. No exact presentation start/end time is supplied yet.
 
 | Save with the final team package | Purpose/status |
 |---|---|
@@ -319,7 +347,7 @@ and do not contain S3 media, secrets or server roles.
    Retain the tested image identities. Some Docker/package dependencies are not fully locked;
    a fresh build with changed dependencies needs local re-verification before cloud use.
 2. Confirm the real presentation time/required uptime and correct 2026 upload folder/write access.
-3. Choose the private SES sender/owner-recipient identities and retain generated private settings
+3. Stage the chosen own-email SES sender/primary-owner recipient and retain generated private settings
    securely outside Git. The local capture rehearsal and storage-space check passed; finish
    the separate OBS window/audio/narration preflight before an authorized real-cloud recording.
 4. Obtain explicit separate account-owner authorization for an allowance and time window.

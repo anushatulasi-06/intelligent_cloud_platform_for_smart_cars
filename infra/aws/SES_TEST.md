@@ -1,7 +1,9 @@
 # Prepare one future SES delivery check
 
-Author: Rishi Sheth. **Preparation only. No AWS operations, credit use or email sending is
-authorized now.** An actual sender/recipient address has not been supplied in this work.
+CMPE 281, Group 8. **Preparation only. No AWS operations, credit use or email sending is
+authorized now.** The agreed choice is the user's own privately chosen email as both sender
+and primary-owner recipient in Oregon (`us-west-2`). No SES verification or sending has been
+performed by this preparation. Keep the actual address out of the repository and recordings.
 
 ## Recipient configuration
 
@@ -14,15 +16,16 @@ file, no larger than 4 KiB. For example, with non-deliverable example addresses:
 
 ```json
 {
-  "owner@autosound.dev": "verified-primary@example.invalid",
-  "owner2@autosound.dev": "verified-secondary@example.invalid"
+  "owner@autosound.dev": "privately-chosen-own-email@example.invalid"
 }
 ```
 
-Supply only the owner(s) whose email should change; omitted owners retain their defaults.
-The keys are logical bootstrap identities, not accounts to verify in SES. Replace example
-values privately with the intended verified addresses only after that information is provided.
-Do not commit the private file or show it in a recording.
+Map the primary logical owner, `owner@autosound.dev`, to the same private address used for
+`SES_FROM_EMAIL`. This owner owns Car 1 in a fresh standard bootstrap; confirm the actual car
+mapping before testing. Omitted owners retain their defaults. Do not map both owners to the
+same address: duplicate addresses are rejected. The JSON key is a logical bootstrap identity,
+not an address to verify in SES. Replace the non-deliverable example value privately, keep
+the file mode 0600, and never commit it or show it in a recording.
 
 The bootstrap command accepts `--owner-emails-file /private/owner-emails.json` alongside
 `--initialize-empty-database` and the existing private credentials-file option. It validates
@@ -54,18 +57,19 @@ private credential bundle into public evidence or run development seeding to set
 
 ## Bounded procedure for a later authorized trial
 
-1. Confirm the actual sender and intended recipient identities are verified in Oregon. Budget
-   notification email verification is separate. Respect SES sandbox restrictions and keep the
-   account on Free; stop for review if the required service is unavailable.
+1. Verify the privately chosen own email identity in Oregon (`us-west-2`) for its sender and
+   recipient roles. Budget notification verification is separate. Respect SES sandbox
+   restrictions and keep the account on Free; stop for review if the service is unavailable.
 2. Configure `AWS_REGION=us-west-2`, the verified `SES_FROM_EMAIL` and the private owner email
    mapping. Actual AWS settings use `DEV_FAKE_EMAIL=false`; local verification keeps it true.
 3. Run historical import and the five replay/other regression checks with email subscriptions
    absent, disabled or `in_app`. Historical import itself never invokes notification delivery.
-4. In the owner's subscription UI, enable email for only the selected test car's Emergency
-   category. Leave other categories' email disabled and check the alert type is enabled.
+4. Sign in as the primary owner and enable email for **Car 1, Emergency only** (use the actual
+   corresponding bootstrap car if IDs differ). Leave other email subscriptions disabled and
+   check that the Emergency alert type is enabled.
 5. Trigger one dedicated fresh Siren event as IoT Staff. Record the resulting processed clip
-   and alert, then confirm the intended recipient actually receives the message. Disable that
-   email subscription before further scenarios, generic component tests or a second run.
+   and alert, then confirm receipt in the chosen address's **inbox and spam/junk folder**.
+   Disable that email subscription before further scenarios, generic checks or a second run.
 6. If delivery is not confirmed, stop and inspect configuration/logs; do not repeatedly trigger
    messages. API/alert success is not proof of delivery. Keep addresses and message contents
    out of shared screenshots/logs; retain only sanitized status/timing evidence.

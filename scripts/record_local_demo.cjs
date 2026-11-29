@@ -1,4 +1,4 @@
-// Truthfully labeled LOCAL C1–C5 rehearsal. Requires verify_local.py's disposable
+// Group 8 C1–C5 LOCAL demonstration. Requires verify_local.py's disposable
 // loopback-only stack, private VERIFY_* credentials and historical verification JSON.
 // No desktop/microphone/system audio is captured: only explicitly wired app audio elements.
 const assert = require('node:assert/strict');
@@ -23,8 +23,13 @@ const CAR = Number(process.env.VERIFY_CAR_ID || 1);
 const sha = value => crypto.createHash('sha256').update(value).digest('hex');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const epochNow = () => performance.timeOrigin + performance.now();
-const evidence = { author: 'Rishi Sheth', result: 'RUNNING', started_at: new Date().toISOString(),
-  scope: 'LOCAL REHEARSAL: C1–C5 integration; Rishi individual C2/C3. No AWS deployment or SES proof.',
+const TEAM_TITLE = 'CMPE 281 Group 8 · Intelligent Cloud Platform for Smart Cars · C1–C5';
+const privateValues = Object.entries(process.env).filter(([key]) => /^VERIFY_.*_PASSWORD$/.test(key)).map(([, value]) => value);
+const evidence = { team: 'Group 8', title: TEAM_TITLE, result: 'RUNNING', started_at: new Date().toISOString(),
+  environment: 'Isolated local services; no AWS deployment or SES delivery verified',
+  components: ['C1', 'C2', 'C3', 'C4', 'C5'],
+  data_context: { historical: '25 prepared historical classifications; not new inference',
+    replay: 'Five recorded scenario inputs classified now by the loaded model', accuracy_claim: false },
   privacy: ['Viewport only, no browser address bar', 'Opaque curtain during all authentication',
     'No terminal, environment, bootstrap or device-key screen', 'Only selected browser audio elements captured'],
   checks: [], scenes: [], sounds: [], page_errors: [], historical_audio: [], replay_records: [] };
@@ -35,8 +40,10 @@ async function until(label, fn, timeout = 60000) {
   throw new Error(`Timed out: ${label}`);
 }
 function safeError(error) {
-  return String(error.message).replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '<jwt>')
+  let text = String(error.message).replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '<jwt>')
     .replace(/X-Amz-Signature=[a-f0-9]{64}/gi, 'X-Amz-Signature=<signature>');
+  for (const value of privateValues) if (value) text = text.split(value).join('<private-credential>');
+  return text;
 }
 function processOk(command, args) {
   const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
@@ -82,7 +89,7 @@ function executable(command) {
     ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1080 },
     recordVideo: { dir: path.join(OUTPUT, 'raw'), size: { width: 1440, height: 1080 } } });
-  let page, frame, video, audioResult, phase = 'preflight';
+  let page, frame, video, audioResult, registeredDeviceId, phase = 'preflight';
   const tokens = {};
   try {
     async function api(method, endpoint, role = 'cloud', data, status = 200) {
@@ -108,6 +115,7 @@ function executable(command) {
       assert(email && password, `Private ${role} credentials must be supplied by the harness`);
       const result = await api('POST', '/login', '', { email, password });
       tokens[role] = (await result.json()).access_token;
+      privateValues.push(tokens[role]);
     }
     const readiness = await body('/admin/readiness');
     assert.equal(readiness.status, 'ready');
@@ -152,13 +160,13 @@ function executable(command) {
       #caption{position:absolute;bottom:0;left:0;right:0;height:144px;padding:18px 28px;color:white;border-top:3px solid #38bdf8;background:#0f172a}
       #caption b{font-size:15px;color:#7dd3fc;letter-spacing:.05em}#caption p{font-size:19px;line-height:1.5;margin:10px 0 0}#start{padding:14px 24px;margin-top:18px;background:#2563eb;color:white;border:0;border-radius:8px;font-size:18px}
       </style><iframe title="Actual local Smart Car Platform application" src="${UI}/login"></iframe>
-      <div id="privacy"><div>LOCAL REHEARSAL<br>C1–C5 · private local services<br><button id="start">Begin walkthrough</button></div></div>
-      <div id="caption"><b>LOCAL REHEARSAL · RISHI SHETH · C2/C3 INDIVIDUAL COMPONENTS + C1/C4/C5 INTEGRATION</b><p id="text">Actual local UI, data, processing and model. Recorded CARLA footage. No AWS deployment or email delivery is claimed.</p></div>` }));
+      <div id="privacy"><div>CMPE 281 Group 8<br>C1–C5 · local integrated demonstration<br><button id="start">Begin walkthrough</button></div></div>
+      <div id="caption"><b>${TEAM_TITLE}</b><p id="text">LOCAL DEMONSTRATION · Actual UI, services and model. Recorded CARLA footage. AWS deployment and email delivery are unverified.</p></div>` }));
     evidence.capture_timing = { method: 'Constant offset from the page-creation midpoint; media spans checked against monotonic audio clocks and the measured context-close interval plus verified static final-frame padding',
       frame_rate: 25, page_creation_requested_epoch_ms: epochNow() };
     page = await context.newPage(); video = page.video();
     evidence.capture_timing.page_created_epoch_ms = epochNow();
-    page.on('pageerror', error => evidence.page_errors.push(error.message));
+    page.on('pageerror', error => evidence.page_errors.push(safeError(error)));
     await page.goto(wrapper);
     frame = await (await page.$('iframe')).contentFrame();
     await page.evaluate(() => {
@@ -288,9 +296,9 @@ function executable(command) {
       await locator.evaluate(element => element.pause());
     }
     phase = 'Introduction';
-    await caption('LOCAL rehearsal of the actual C1–C5 application. Rishi Sheth owns C2/C3; the recording also exercises the shared C1/C4/C5 integrations.', 6000);
+    await caption('Group 8 integrated demonstration: C1 users, C2 devices, C3 processing, C4 alerts and C5 administration. Real local services; recorded CARLA scenarios.', 6000);
     phase = 'C1 owner dashboard'; await login('owner');
-    await caption('C1: the owner dashboard is authenticated and scoped to this owner’s cars and alerts. Historical alerts are imported with their real playable audio.', 7000); await shot('01-owner-dashboard');
+    await caption('C1: the owner dashboard is authenticated and scoped to this owner’s cars and alerts. The prepared historical examples have their original playable audio.', 7000); await shot('01-owner-dashboard');
     phase = 'C1 subscriptions'; await go('/dashboard?tab=subscriptions');
     await frame.getByRole('combobox', { name: 'Car', exact: true }).selectOption(String(CAR));
     const toggle = frame.getByRole('switch').first();
@@ -318,11 +326,34 @@ function executable(command) {
     await frame.getByRole('button', { name: '+ Add Device', exact: true }).click();
     const add = frame.getByRole('dialog', { name: 'Add device' });
     await add.getByRole('combobox', { name: /^Car/ }).selectOption(String(CAR));
-    await add.getByLabel('Name', { exact: true }).fill('Local rehearsal microphone');
+    const registrationName = 'Group 8 demonstration ' + crypto.randomUUID().slice(0, 8);
+    await add.getByLabel('Name', { exact: true }).fill(registrationName);
     await add.getByLabel(/^Wi-Fi SSID/).fill('Local demonstration network');
     await add.getByLabel(/^Security/).selectOption('wpa2');
-    await caption('C2: the actual registration form includes car, type, SSID, Wi-Fi security, password and IP mode. Credentials stay blank; no device key is shown.', 8000); await shot('04-device-registration-fields');
-    await add.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await caption('C2: device registration includes car, type, Wi-Fi SSID, security, password and IP mode. We now save a real test device; its one-time credential stays concealed.', 8000); await shot('04-device-registration-fields');
+    const registrationPassword = 'Group8-' + crypto.randomBytes(12).toString('hex');
+    privateValues.push(registrationPassword);
+    await add.getByLabel(/^Password/).fill(registrationPassword);
+    await cover('Saving device registration · one-time credential is concealed');
+    const savedResponse = page.waitForResponse(response => response.request().method() === 'POST' && response.url() === API + '/devices');
+    await add.getByRole('button', { name: 'Save', exact: true }).evaluate(button => button.form.requestSubmit(button));
+    const saved = await savedResponse; assert.equal(saved.status(), 201, 'Test device registration failed');
+    const registration = await saved.json();
+    registeredDeviceId = registration.device.id;
+    assert(Number.isSafeInteger(registeredDeviceId) && registration.device_key, 'Registration did not return its private receipt');
+    privateValues.push(registration.device_key);
+    const keyDialog = frame.locator('.modal[aria-label="Device registered"]');
+    await keyDialog.waitFor({ state: 'attached' });
+    await keyDialog.locator('.modal-foot button').evaluate(button => button.click());
+    await keyDialog.waitFor({ state: 'detached' });
+    const storedDevice = await body(`/devices/${registeredDeviceId}`, 'iot');
+    assert.equal(storedDevice.name, registrationName);
+    assert.equal(storedDevice.car_id, CAR);
+    assert(!JSON.stringify(storedDevice).includes(registration.device_key), 'Device detail exposed its one-time credential');
+    evidence.device_registration = { id: registeredDeviceId, car_id: CAR, saved_through_ui: true, one_time_credential_concealed: true };
+    await go(`/devices?car_id=${CAR}&q=${encodeURIComponent(registrationName)}`);
+    await frame.getByRole('button', { name: registrationName, exact: true }).waitFor();
+    await caption('C2: the saved test microphone appears in the actual device inventory. It is registered, with no hardware heartbeat claimed. The one-time credential was never shown.', 6500); await shot('05-device-registration-saved');
     phase = 'C2 device commands'; await go(`/devices?device_id=${mic.id}`);
     await caption('C2: device detail shows firmware, last seen, Wi-Fi configuration and command history. Saved passwords are never prefilled.', 6500);
     for (const command of ['Stop capture', 'Start capture', 'Sync config']) {
@@ -363,9 +394,25 @@ function executable(command) {
       evidence.sounds.push({ label: 'Replay ' + category, sha256: expected, captured_peak_rms: peak, source: 'Actual event-synchronized browser preview' });
     }
     await frame.getByRole('button', { name: 'Stop route', exact: true }).click();
-    await caption('All five new replay clips reached processed records and model-linked alerts. The footage is recorded CARLA replay, clearly labeled in the UI.', 6500);
+    await caption('C2–C4: all five scenario clips reached processed records and model-linked alerts. Scenario selection describes the input; the loaded model chooses each prediction.', 6500);
 
-    phase = 'C3 processing monitor'; await login('cloud'); await go(`/devices?tab=data&car_id=${CAR}`);
+    phase = 'C1 fleet dashboard F6'; await login('cloud'); await go('/dashboard');
+    await frame.getByRole('heading', { name: 'Alerts by type', exact: true }).waitFor();
+    await frame.getByRole('heading', { name: 'Alerts per day', exact: true }).waitFor();
+    await frame.getByRole('heading', { name: 'Latest alerts', exact: true }).waitFor();
+    await caption('C1 F6: Cloud Staff see fleet-wide cars, online devices, alerts and anomalies, category and daily charts, and the latest alerts. Owners see their own scope.', 7000); await shot('06-cloud-fleet-dashboard');
+    phase = 'C4 new alerts drawer';
+    await frame.locator('.alerts-pill').click();
+    const drawer = frame.locator('aside.drawer.open[aria-label="New alerts"]');
+    await drawer.waitFor();
+    await drawer.locator('.drawer-list li').first().waitFor();
+    await caption('C4: the header opens the actual new-alerts drawer. Its links open alert details; marking alerts as seen updates the unread badge without resolving the alerts.', 6500); await shot('07-new-alerts-drawer');
+    await drawer.getByRole('button', { name: 'Mark all as seen', exact: true }).click();
+    await until('unread badge cleared', async () => (await frame.locator('.alerts-pill .count-pill').innerText()) === '0');
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click();
+    evidence.alert_drawer = { opened: true, mark_seen_cleared_header_count: true };
+
+    phase = 'C3 processing monitor'; await go(`/devices?tab=data&car_id=${CAR}`);
     await caption('C3: the monitor shows live intake states, a twelve-hour chart and record filters. The five newly recorded examples are separate from the 25 imported historical alerts.', 7000); await shot('06-cloud-processing');
     const latest = evidence.replay_records.at(-1);
     await frame.locator(`button[title="${latest.record_id}"]`).click();
@@ -376,16 +423,49 @@ function executable(command) {
     phase = 'C4 generated alert'; await go(`/alerts/${latest.alert_id}`);
     assert.equal(await frame.locator('code').filter({ hasText: /X-Amz|Credential=|http:/ }).count(), 0, 'A signed URL is visible');
     await caption('C4: the new alert contains the model’s predicted category, confidence, severity and class probabilities. Signed credentials are not printed in the UI.', 7000); await shot('07-generated-alert');
+    phase = 'C4 Alerts list F12'; await go('/alerts');
+    async function filteredAlertRow(status) {
+      await frame.getByRole('combobox', { name: 'Car', exact: true }).selectOption(String(CAR));
+      await frame.getByRole('combobox', { name: 'Status', exact: true }).selectOption(status);
+      await frame.getByRole('button', { name: 'Apply', exact: true }).click();
+      const listed = await body(`/alerts?car_id=${CAR}&status=${status}&page=1&page_size=20`);
+      const index = listed.items.findIndex(row => row.id === latest.alert_id);
+      assert(index >= 0, 'The current replay alert is absent from the filtered list');
+      const rows = frame.locator('.data-table tbody tr');
+      await until('filtered alert rows loaded', async () => await rows.count() === listed.items.length
+        && await rows.nth(index).locator('td').count() >= 6
+        && (await rows.nth(index).locator('td').nth(5).innerText()).trim().toLowerCase() === status);
+      return rows.nth(index);
+    }
+    let lifecycleRow = await filteredAlertRow('new');
+    await caption('C4 F12: the alert list supports car, category, severity, status and date filters. We acknowledge and resolve one fresh replay alert through its actual row controls.', 6500); await shot('08-alerts-list-new');
+    const acknowledgedResponse = page.waitForResponse(response => response.request().method() === 'PUT'
+      && response.url() === API + `/alerts/${latest.alert_id}`);
+    await lifecycleRow.getByRole('button', { name: 'Ack', exact: true }).click();
+    const acknowledged = await acknowledgedResponse; assert.equal(acknowledged.status(), 200);
+    assert.equal((await acknowledged.json()).status, 'acknowledged');
+    lifecycleRow = await filteredAlertRow('acknowledged');
+    await caption('C4: the selected new replay alert is now acknowledged. Resolve becomes available only after acknowledgement, according to the role and transition rules.', 5500); await shot('09-alert-acknowledged');
+    const resolvedResponse = page.waitForResponse(response => response.request().method() === 'PUT'
+      && response.url() === API + `/alerts/${latest.alert_id}`);
+    await lifecycleRow.getByRole('button', { name: 'Resolve', exact: true }).click();
+    const resolved = await resolvedResponse; assert.equal(resolved.status(), 200);
+    assert.equal((await resolved.json()).status, 'resolved');
+    await filteredAlertRow('resolved');
+    assert.equal((await body(`/alerts/${latest.alert_id}`)).status, 'resolved');
+    evidence.alert_lifecycle = { alert_id: latest.alert_id, source: 'Fresh replay generated during this recording',
+      transitions: ['new', 'acknowledged', 'resolved'], actions: 'Actual F12 UI row controls' };
+    await caption('C4: the same replay alert is resolved and remains available in the filtered list. Its processed record, model result and stored audio are retained.', 5500); await shot('10-alert-resolved');
     phase = 'C4 historical audio'; await go('/alerts');
-    await caption('All 25 historical audio links were downloaded and SHA-256 checked before filming. Two representative historical alerts are played next; the video does not play all 25.', 6500);
+    await caption('C4: the 25 prepared historical classifications have original audio, hash-checked before filming. Two representative clips follow; these historical facts were not inferred again.', 6500);
     for (const row of [...historical.alerts].sort((a, b) => a.size_bytes - b.size_bytes).slice(0, 2)) {
       await go(`/alerts/${row.id}`);
-      await caption('Historical alert: stored facts and original audio remain available. The sample below is the exact verified object, not a replacement soundtrack.', 2000);
-      await playStored(frame.getByLabel('Alert audio recording'), row.audio_sha256, 'Historical alert ' + row.id.slice(0, 6), 5);
+      await caption('Historical example: prepared classification facts and original audio remain available. This visible player uses the verified stored bytes.', 2000);
+      await playStored(frame.locator('audio.audio'), row.audio_sha256, 'Historical alert ' + row.id.slice(0, 6), 5);
     }
     phase = 'C5 model management'; await go('/config?tab=models');
     const models = await body('/admin/models'); assert(models.some(row => row.is_active));
-    await caption('C4/C5: the packaged CNN model is active and its threshold is managed in the UI. The five NEW replay predictions came from this model; historical probabilities remain imported facts.', 8000); await shot('08-active-model');
+    await caption('C5: the packaged CNN model is active and its threshold is managed here. The five new replay predictions used this loaded model; historical probabilities are prepared fixtures.', 8000); await shot('11-active-model');
     phase = 'C5 alert configuration'; await go('/config?tab=alert-types');
     await caption('C5: Cloud Staff manage alert categories and severity configuration. These controls are protected by the same authenticated role checks.', 6500);
     phase = 'C5 database and backup'; await go('/config?tab=database');
@@ -397,8 +477,11 @@ function executable(command) {
     await caption(readiness.scope.side_effect_modes.backup === 'simulated'
       ? 'The local backup workflow completed successfully in SIMULATED-DUMP mode. This rehearsal does not establish real dump/restore or AWS backup execution.'
       : 'The local real-dump backup job completed successfully. This demonstrates the configured local stores, with no AWS request or email send.', 8000); await shot('09-database-backup');
+    await api('DELETE', `/devices/${registeredDeviceId}`, 'iot', undefined, 204);
+    evidence.device_registration.removed_after_demonstration = true;
+    registeredDeviceId = undefined;
     phase = 'Conclusion';
-    await caption('LOCAL REHEARSAL COMPLETE · 25 historical clips hash-verified; five new recorded-CARLA scenarios processed with browser sound. C1–C5 UI integration; no AWS deployment is claimed.', 8000);
+    await caption('Group 8 C1–C5 local demonstration complete: role-scoped dashboards, device registration, five processed scenarios, alert review, and administration. AWS and SES remain unverified.', 8000);
     assert.deepEqual(evidence.page_errors, []);
     audioResult = await page.evaluate(() => window.__qaFinishAudio());
     fs.writeFileSync(path.join(OUTPUT, 'browser-only-audio.webm'), Buffer.from(audioResult.base64, 'base64'));
@@ -477,7 +560,7 @@ function executable(command) {
     assert(timing.aligned_audio_end_gap_seconds >= -.25
       && timing.aligned_audio_end_gap_seconds <= measuredShutdownAfterAudio + timing.maximum_static_padding_seconds + timing.alignment_uncertainty_seconds + .5,
       'Aligned media ends exceed measured shutdown and verified padding');
-    const target = path.join(OUTPUT, 'CMPE281_Local_Rehearsal_Rishi_Sheth.mp4');
+    const target = path.join(OUTPUT, 'CMPE281_Group8_C1-C5_Local_Demo.mp4');
     processOk(FFMPEG, ['-y', '-i', rawVideo, '-itsoffset', String(offset), '-i', path.join(OUTPUT, 'browser-only-audio.webm'),
       '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'libx264', '-preset', 'fast', '-crf', '23', '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-b:a', '160k', '-af', 'apad', '-shortest', '-movflags', '+faststart', target]);
@@ -494,7 +577,12 @@ function executable(command) {
       video_codec: 'h264', audio_codec: 'aac', browser_audio_offset_seconds: offset, raw_video: path.relative(OUTPUT, rawVideo) };
     evidence.video.encoded_audio_db = levels;
     evidence.browser_audio = audioResult;
-    evidence.checks.push('Actual app-only WebAudio captured with nonzero RMS for all five new previews and three stored-audio plays');
+    evidence.checks.push('C1 owner subscriptions/map/tracking and Cloud Staff F6 fleet dashboard',
+      'C2 actual saved device registration with one-time credential concealed; temporary device removed',
+      'C3 five current recorded-scenario uploads and loaded-model processing with exact stored bytes',
+      'C4 new-alerts drawer, F12 filters, actual Ack/Resolve transitions, and stored-audio playback',
+      'C5 active model, alert configuration, local storage health and backup workflow',
+      'Actual app-only WebAudio captured with nonzero RMS for all five new previews and three stored-audio plays');
     evidence.finished_at = new Date().toISOString();
     console.log('PASS local rehearsal video with actual browser audio');
   } catch (error) {
@@ -505,6 +593,13 @@ function executable(command) {
     }
     throw error;
   } finally {
+    if (registeredDeviceId && tokens.iot) {
+      try {
+        const removed = await context.request.delete(API + `/devices/${registeredDeviceId}`, {
+          headers: { Authorization: `Bearer ${tokens.iot}` }, maxRedirects: 0 });
+        if (evidence.device_registration) evidence.device_registration.removed_after_demonstration = removed.status() === 204;
+      } catch { if (evidence.device_registration) evidence.device_registration.removed_after_demonstration = false; }
+    }
     await context.close().catch(() => {}); await browser.close();
     fs.rmSync(privateCache, { recursive: true, force: true });
     fs.writeFileSync(path.join(OUTPUT, 'recording-verification.json'), JSON.stringify(evidence, null, 2));

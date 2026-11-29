@@ -1,6 +1,6 @@
 # Private AWS Docker demo setup
 
-Author: Rishi Sheth. **Do not execute AWS steps while the authorized credit budget is $0.**
+CMPE 281, Group 8. **Do not execute AWS steps while the authorized credit budget is $0.**
 This is the recommended later deployment path for C1–C5. It uses one x86 EC2 host for API,
 worker/model and nginx UI; PostgreSQL is RDS, MongoDB is Atlas, objects are private S3, and
 alert mail uses SES. Local PostgreSQL/MongoDB containers are not part of this AWS option.
@@ -35,7 +35,19 @@ Use us-west-2 throughout; review the console estimate before confirming each cre
 | RDS | PostgreSQL 16, **Single-AZ db.t4g.micro, 20 GiB gp2/gp3**, private access, database `autosound`; allow PostgreSQL only from the EC2 security group |
 | Atlas | M0 in AWS Oregon if independently available; private password user, allow only the EC2 address `/32` |
 | S3 | One uniquely named private app-data bucket; keep Block Public Access on; no public policy |
-| SES | Verify chosen sender and recipient identities in Oregon; sandbox restrictions apply |
+| SES | Verify the user's own privately chosen email for both sender and primary-owner recipient in Oregon; sandbox restrictions apply |
+
+Place EC2 and the private RDS database/subnet group in the **same reviewed VPC**, with working
+private routing and DNS resolution. The RDS security group must allow TCP 5432 from the EC2
+security group; EC2 must permit the corresponding outbound connection. Keep RDS publicly
+inaccessible. Do not assume that independently chosen default VPCs or security groups connect.
+
+For this no-NAT design, the EC2 subnet needs an internet-gateway route and the instance needs
+its assigned public IPv4/EIP for SSH and outbound access. Confirm VPC DNS and outbound access
+to the resolver, HTTPS endpoints used by S3/SES and package/image downloads, and the database
+ports advertised by Atlas. Atlas's allowlist must match this instance's actual outbound public
+IPv4 `/32`. Review restrictive network ACLs and return traffic if used. These are outbound
+requirements; keep inbound access limited to SSH from My IP and retain private database ports.
 
 Do not enable Multi-AZ, provisioned IOPS, public RDS, NAT, ALB, paid email add-ons or extra logging
 without a new cost review. Choose self-managed RDS credentials to avoid silently adding a
@@ -57,7 +69,35 @@ Populate [`backend.env.production.example`](../backend.env.production.example):
 - Generate a new JWT with `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`.
 - Generate a Wi-Fi key with `python3 -c "from base64 import urlsafe_b64encode; import secrets; print(urlsafe_b64encode(secrets.token_bytes(32)).decode())"`.
 - `CORS_ORIGINS=http://127.0.0.1:5173`; leave S3 endpoint overrides blank for AWS S3.
-- Verified `SES_FROM_EMAIL`, `DEV_FAKE_EMAIL=false`, `DEV_FAKE_BACKUP=false`.
+- The privately chosen own email as verified `SES_FROM_EMAIL`, `DEV_FAKE_EMAIL=false`,
+  `DEV_FAKE_BACKUP=false`; use that same address in the primary owner-email mapping below.
+
+### RDS certificate and verified database URL
+
+During the later separately authorized window, obtain the official **Oregon RDS CA bundle**
+and stage it before settings validation or installation. Use this same absolute path on the
+host running preflight and on EC2. These are future staging commands, not authorized now:
+
+```bash
+sudo install -d -m 0755 /etc/autosound /etc/autosound/rds-ca
+sudo install -m 0644 /private/staged/us-west-2-bundle.pem \
+  /etc/autosound/rds-ca/us-west-2-bundle.pem
+```
+
+The bundle is a public CA certificate, not a private key. Directory mode 0755 and file mode
+0644 allow the container's UID 10001 to read it. In the private settings file, use:
+
+```dotenv
+DATABASE_URL=postgresql+psycopg2://<percent-encoded-user>:<percent-encoded-password>@<actual-rds-dns-endpoint>:5432/autosound?sslmode=verify-full&sslrootcert=/etc/autosound/rds-ca/us-west-2-bundle.pem
+```
+
+Percent-encode the actual username/password and retain the actual RDS DNS hostname; an IP
+substitute will not provide the required hostname match. `verify-full` checks both the trusted
+certificate chain and hostname ([PostgreSQL 16 TLS documentation](https://www.postgresql.org/docs/16/libpq-ssl.html)).
+The API, migrations and real `pg_dump` use this URL. Compose mounts the bundle read-only at
+the identical path in `api` and `demo-data`, with `create_host_path: false`; a missing bundle
+must fail rather than become a directory. Preflight requires a readable, parseable CA bundle
+and verified TLS for non-loopback PostgreSQL targets.
 
 Keep secrets in the private file with permissions 0600 and retain the Wi-Fi encryption key
 securely. Run the **local-only** preflight before installing anything:
@@ -77,12 +117,20 @@ Only after the approved budget/consent variables are set and settings pass valid
 bash infra/aws/docker/setup_ec2_docker.sh
 ```
 
+Docker Compose **2.24 or newer** is required. The installer pins 2.29.7 when absent and refuses
+an older installed version. Optional `edge.env` entries use `required: false` so the first
+API/frontend-only install can proceed without feed settings; the guard still requires and
+validates that private file before either feed is enabled
+([Compose environment-file options](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/)).
+
 This installs/builds dependencies, migrates the schema and starts **API + frontend only**.
 No public demo users, historical alerts, camera feed or position feed are created. With a new
 empty database, initialize private accounts, cars, devices, alert types and the trained model.
 The planned SES trial needs real owner-recipient configuration: first follow
 [the private owner-email staging procedure](../SES_TEST.md), before the first bootstrap.
-No recipient address is supplied in this repository. Then, only in the authorized window:
+Map logical `owner@autosound.dev` to the same privately chosen own email used as the sender;
+do not map both owners to one address. No actual address belongs in this repository, and no
+SES verification or sending has been performed by this preparation. Then, only in the authorized window:
 
 ```bash
 bash infra/aws/docker/compose.sh exec -T api \
@@ -115,7 +163,8 @@ use an explicit migration/admin process; bootstrap never overwrites it. It creat
 MongoDB alerts. This project's demo separately requires the 25 historical alerts and original
 audio: follow [the reviewed historical import](../HISTORICAL_IMPORT.md), verify all 25 and its
 idempotent repeat, then enable the replay feed for five new results. Keep email subscriptions
-disabled during bulk verification; [the SES check](../SES_TEST.md) is a separate bounded phase.
+disabled during bulk verification; [the SES check](../SES_TEST.md) is a separate bounded phase:
+Car 1 Emergency email only, one fresh Siren, confirm inbox/spam receipt, then disable email.
 
 Keep the deployment variables in the current SSH shell. `docker/compose.sh` forwards them
 explicitly through sudo for exec/cp/logs/ps/stop and the scoped `restart api` command. Use the
@@ -206,11 +255,13 @@ bash infra/aws/docker/setup_ec2_docker.sh
 ```
 
 Start shortly before the demo. The position feed writes its route history on its first start
-or with `--refresh`; each refresh start/container restart rewrites its marked routes and
-eligible seed-alert display times into a recent window. This intentionally changes demo data,
-not model predictions or audio bytes. Imported `record_id`s and provenance stay intact.
-Cars with any non-demo/replay telemetry and unrelated alerts remain protected. Route history
-alone becomes offline after 90 seconds; `--live` keeps the other demonstration cars moving.
+or with `--refresh`; every refresh start/container restart rebuilds only eligible marked demo
+routes. It also retimes **all 25 original seed alerts, including Car 1's**, changing their alert
+timestamps and latitude/longitude into a recent demo window. Real/replay positions, non-seed
+alerts and F13 records/capture times remain unchanged. Models, predictions, audio bytes,
+imported IDs and internal MongoDB import metadata remain intact; there are no added provenance
+API fields or historical UI badges/notices. Route history alone becomes offline after 90 seconds;
+`--live` keeps the other demonstration cars moving.
 Keep bulk-check email subscriptions disabled, then use [the separate SES procedure](../SES_TEST.md).
 
 Using private logins, check F4/F5 Wi-Fi/device commands, F11 edge status, F13 upload/process/audio,
@@ -220,6 +271,12 @@ automated live verifier or continuously running feed consumes AWS usage; none is
 under the current zero-credit budget. Local production tests do not prove these AWS integrations.
 
 ## 7. Updates and cleanup after authorization
+
+The agreed sequence is a trial and recording before December 2, followed by a fresh deployment
+shortly before the presentation, retained through its end and then fully torn down. Start both
+feeds shortly before each demo. This schedule does not authorize usage: approve each window's
+duration and positive budget separately. Anusha's merge is pending. See
+[the readiness checklist](../AWS_TEST_READINESS.md) for current local proof and pending AWS checks.
 
 Record the current commit before update. Retain the private bootstrap volume and its offline
 backup across recreation. Pull/review the desired commit, retain private settings, then rerun
@@ -232,3 +289,12 @@ usage, separately authorize and review teardown: stop feeds, export needed evide
 terminate the owned EC2 instance, release its EIP, delete owned RDS and unwanted retained
 snapshots, empty/delete the owned app bucket and remove the Atlas deployment if no longer
 needed. Retained snapshots/objects continue to cost. Never bulk-delete unrelated resources.
+
+Check every owned EC2 volume's delete-on-termination setting and confirm that no owned detached
+EBS volumes remain after termination. For S3, an empty current-object view is insufficient when
+versioning was enabled: review and remove owned object versions and delete markers, and list
+and abort owned incomplete multipart uploads before declaring cleanup complete. Confirm the
+bucket is empty across those views before deleting it. Perform these actions with a separately
+authorized operator identity holding the necessary listing/deletion/abort permissions; do not
+expand the application's instance-role policy for teardown. Retain only explicitly approved
+backups/snapshots, record their continuing cost, and reconcile delayed billing after cleanup.

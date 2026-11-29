@@ -258,17 +258,21 @@ def test_media_missing_ambiguous_or_invalid_rejected(audio, tmp_path, kind):
         history.validate_audio_dir(audio)
 
 
-def test_public_responses_expose_historical_provenance_without_private_paths(audio, private_cars, mongo_db):
+def test_public_responses_do_not_expose_internal_historical_provenance(audio, private_cars, mongo_db):
     from app.schemas.alerts import AlertDetail
     from app.schemas.device_data import RecordDetail
-    plan, _ = plan_for(audio, mongo_db)
+    plan, objects = plan_for(audio, mongo_db)
+    history.apply_plan(mongo_db, objects, "local-bucket", plan)
     alert, record = plan[0]["alert"], plan[0]["record"]
     public_alert = AlertDetail.model_validate({**alert, "id": str(alert["_id"])}).model_dump(mode="json")
     public_record = RecordDetail.model_validate(record).model_dump(mode="json")
     for response in (public_alert, public_record):
-        assert response["import_provenance"]["source"] == "historical-alerts-v1"
-        assert response["import_provenance"]["prediction_origin"] == "historical_fixture_not_reinferred"
+        assert "import_provenance" not in response
         assert str(audio) not in json.dumps(response)
+    for collection in (mongo_db.alerts, mongo_db.device_data_records):
+        stored = collection.find_one({"record_id": record["record_id"]})
+        assert stored["import_provenance"]["source"] == "historical-alerts-v1"
+        assert stored["import_provenance"]["prediction_origin"] == "historical_fixture_not_reinferred"
 
 
 def test_local_apply_requires_explicit_storage_credentials_before_clients(audio, monkeypatch):

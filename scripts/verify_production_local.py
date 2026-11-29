@@ -236,11 +236,13 @@ def refresh_check(database, s3_client, bucket, historical, label, *, initial=Fal
         ensure(BSON.encode({key:value for key,value in before.items() if key not in allowed})
                ==BSON.encode({key:value for key,value in after.items() if key not in allowed}),
                'Refresh changed historical IDs, predictions, object keys or provenance')
-        if before['car_id'] in protected:
-            ensure(BSON.encode(before)==BSON.encode(after),'Refresh retimed an alert on a protected replay car')
-        else:
-            ensure(started-timedelta(minutes=120)<=after['timestamp']<=finished,
-                   'Historical alert was not moved into the current 120-minute window')
+        ensure(started-timedelta(minutes=120)<=after['timestamp']<=finished,
+               'A seed alert was not moved into the current 120-minute window')
+        ensure(after['timestamp']!=before['timestamp'],
+               'Refresh must retime all 25 seed alerts, including the replay car')
+        ensure(-90<=after['lat']<=90 and -180<=after['lon']<=180,
+               'Refreshed seed alert has invalid coordinates')
+        if before['car_id'] not in protected:
             ensure(positions.count_documents({'car_id':after['car_id'],'source':'demo_data',
                                               'lat':after['lat'],'lon':after['lon']})>0,
                    'Historical alert location does not match its refreshed demo route')
@@ -285,6 +287,8 @@ def refresh_check(database, s3_client, bucket, historical, label, *, initial=Fal
             'protected_car_ids_preserved':sorted(protected),'nonseed_alerts_byte_identical':True,
             'real_telemetry_byte_identical':True,'preserved_nonseed_alert_count':len(before_nonseed),
             'preserved_real_position_count':len(before_real),'demo_alert_timestamps_refreshed':True,
+            'seed_alerts_retimed':len(after_alerts),
+            'protected_car_seed_alerts_retimed':sum(row['car_id'] in protected for row in after_alerts.values()),
             'only_permitted_alert_changes':['timestamp','lat','lon'],
             'import_idempotency_checked_before_refresh':True}
     passed('Production guarded demo refresh preserved historical IDs/audio/F13 and excluded non-seed alerts/real telemetry: '+label)

@@ -6,10 +6,67 @@ The application also validates APP_ENV=production at runtime.
 """
 import argparse
 import base64
+import ipaddress
 import re
 import shlex
+import ssl
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
+
+
+def validate_database_tls(database_url: str) -> list[str]:
+    """Check URL TLS settings and the local CA without opening a connection.
+
+    Loopback PostgreSQL URLs remain available for isolated infrastructure tests.
+    URL query overrides are refused before that exemption so a loopback hostname
+    cannot conceal a different libpq host or service. Errors never include values.
+    """
+    try:
+        if not database_url or any(ord(character) < 32 or ord(character) == 127 for character in database_url):
+            raise ValueError
+        parsed = urlsplit(database_url)
+        hostname = parsed.hostname
+        _ = parsed.port
+        if not hostname or parsed.fragment:
+            raise ValueError
+        pairs = parse_qsl(parsed.query, keep_blank_values=True, strict_parsing=True)
+    except (ValueError, UnicodeError):
+        return ["DATABASE_URL must be a valid PostgreSQL URL with an explicit hostname."]
+
+    if any(name.casefold() in {"host", "hostaddr", "service"} for name, _ in pairs):
+        return ["DATABASE_URL cannot override host, hostaddr or service through query parameters."]
+    try:
+        loopback = hostname == "localhost" or ipaddress.ip_address(hostname).is_loopback
+    except ValueError:
+        loopback = False
+    if loopback:
+        if parsed.scheme not in {"postgresql", "postgresql+psycopg2"}:
+            return ["DATABASE_URL must use a supported PostgreSQL driver."]
+        return []
+    if parsed.scheme != "postgresql+psycopg2":
+        return ["Non-loopback DATABASE_URL must use postgresql+psycopg2."]
+
+    query: dict[str, list[str]] = {}
+    for name, value in pairs:
+        if name.casefold() in {"sslmode", "sslrootcert"} and name != name.casefold():
+            return ["DATABASE_URL TLS parameter names must use their canonical lowercase spelling."]
+        query.setdefault(name, []).append(value)
+    errors: list[str] = []
+    if query.get("sslmode") != ["verify-full"]:
+        errors.append("Non-loopback DATABASE_URL must specify exactly one sslmode=verify-full.")
+    certificates = query.get("sslrootcert", [])
+    if len(certificates) != 1 or not certificates[0] or not Path(certificates[0]).is_absolute():
+        errors.append("Non-loopback DATABASE_URL must specify exactly one absolute sslrootcert path.")
+    if errors:
+        return errors
+    try:
+        certificate = Path(certificates[0])
+        if not certificate.is_file():
+            raise OSError
+        ssl.create_default_context(cafile=str(certificate))
+    except (OSError, ValueError):
+        return ["DATABASE_URL sslrootcert must name a readable, valid local CA certificate file."]
+    return []
 
 
 def validate(path: Path) -> list[str]:
@@ -48,6 +105,8 @@ def validate(path: Path) -> list[str]:
     for key in required:
         if not values.get(key):
             errors.append(f"Required setting is blank or missing: {key}.")
+    if values.get("DATABASE_URL"):
+        errors.extend(validate_database_tls(values["DATABASE_URL"]))
     if values.get("APP_ENV") != "production":
         errors.append("APP_ENV must be production.")
     jwt = values.get("JWT_SECRET", "")

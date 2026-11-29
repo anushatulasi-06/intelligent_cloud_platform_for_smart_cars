@@ -41,6 +41,13 @@ services:
     volumes:
       - backups:/app/backend/.local_backups
       - private-bootstrap:/app/backend/.local_bootstrap
+      - &rds-ca
+        type: bind
+        source: /etc/autosound/rds-ca/us-west-2-bundle.pem
+        target: /etc/autosound/rds-ca/us-west-2-bundle.pem
+        read_only: true
+        bind:
+          create_host_path: false
 
   frontend:
     image: autosound-frontend:aws
@@ -61,7 +68,11 @@ services:
   edge-demo:
     <<: *backend
     profiles: [edge]
-    env_file: ../edge.env
+    # Optional for parsing/stopping disabled feeds on the initial install. The guarded
+    # installer still requires and validates this file before either feed can start.
+    env_file:
+      - path: ../edge.env
+        required: false
     environment:
       EDGE_API_URL: http://api:8000
     command: [sh, -c, 'exec python -m "edge.$${EDGE_CLIENT:-replay_client}" --no-audio-playback --buffer-dir /app/backend/.local_edge/demo']
@@ -79,9 +90,11 @@ services:
     profiles: [demo-data]
     env_file:
       - ../../../backend/.env
-      - ../edge.env
+      - path: ../edge.env
+        required: false
     volumes:
       - ../../../scripts:/app/scripts:ro
+      - *rds-ca
     command: [sh, -c, 'exec python /app/scripts/demo_data.py $$DEMO_DATA_ARGS']
     healthcheck:
       disable: true

@@ -1,4 +1,4 @@
-"""Public provenance for imported demonstration history; never includes local paths/keys."""
+"""Internal provenance shape for imported demonstration history, not an API response."""
 from typing import Literal
 
 from pydantic import BaseModel

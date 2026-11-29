@@ -149,6 +149,8 @@ def verify_history(base_url, directory, bundle, *, object_origin, fixtures=None,
             key_parts[1] = str(mic["car_id"])
             key = "/".join(key_parts)
             for document in (alert, record):
+                ensure('import_provenance' not in document,
+                       'Internal import provenance leaked into the established public API response')
                 ensure(document["car_id"] == mic["car_id"] and document["device_id"] == mic["id"]
                        and document["record_id"] == source["record_id"] and document["s3_object_key"] == key,
                        "Historical alert/record is linked to an incorrect private car, microphone or object")

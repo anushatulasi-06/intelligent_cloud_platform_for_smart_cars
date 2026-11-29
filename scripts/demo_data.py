@@ -18,9 +18,10 @@ an already-online car becomes grey after its normal 90-second freshness window.
 
 For local demos, --refresh restores the original behaviour: it deletes this feed's own marked
 points and writes fresh history ending now, and moves the development seed's 25 alerts into the
-same window (so "Alerts today" and the recent-alert lists fill up). It never touches cars with
-non-demo positions (such as car 1 driven by an edge client) or alerts the seed didn't create, and
-any car with a non-seed alert is also left alone. In APP_ENV=production, --refresh requires
+same window (so "Alerts today" and the recent-alert lists fill up). All 25 original seed alerts
+on seed-matching cars are retimed, including car 1 when an edge client drives it. Real positions
+and non-seed alerts remain unchanged; cars with either do not receive rewritten demo routes.
+In APP_ENV=production, --refresh requires
 DEMO_DATA_REFRESH_ACK=I_UNDERSTAND_DEMO_DATA_REWRITE in the process environment before any
 database is accessed. Stop any running copy of this feed and other writers first. Retiming is
 an explicit presentation rewrite: historical F13 capture times remain unchanged, and rerunning
@@ -62,7 +63,7 @@ class RealPositionPresent(RuntimeError):
 
 
 class NonSeedAlertPresent(RealPositionPresent):
-    """A car with real/replay alerts must not be rewritten for a presentation."""
+    """A car with real/replay alerts must not receive rewritten demo position history."""
 
 
 def load_cars():
@@ -155,13 +156,13 @@ def refresh_demo_history(repo, cars):
     return eligible
 
 
-def retime_seeded_alerts(minutes, now, eligible_car_ids):
+def retime_seeded_alerts(minutes, now, seed_car_ids):
     """--refresh: spread the development seed's alerts over the last `minutes`, each placed on its
-    car's route at that moment. Only original seed record_ids on eligible demo-only cars change.
-    Recheck protection before each update, including when real telemetry arrives mid-refresh."""
+    car's route at that moment. Original seed record_ids on seed-matching cars are retimed even
+    when their route is driven by a real/replay edge. Position history is only read here."""
     alerts, positions = AlertRepo(), PositionRepo()
     seeded = [doc for doc in (alerts.get_by_record_id(item["record_id"]) for item in load_seed_alerts())
-              if doc is not None and doc["car_id"] in eligible_car_ids]
+              if doc is not None and doc["car_id"] in seed_car_ids]
     if not seeded:
         return 0
     start = now - timedelta(minutes=minutes)
@@ -172,20 +173,12 @@ def retime_seeded_alerts(minutes, now, eligible_car_ids):
     for index, alert in enumerate(seeded):
         stamp = start + step * index
         car_id = alert["car_id"]
-        try:
-            _require_demo_history(positions, car_id, protect_alerts=True)
-        except RealPositionPresent:
-            continue
         if car_id not in routes:
             routes[car_id] = positions.track(car_id, start - timedelta(minutes=5), now)
         fields = {"timestamp": stamp}
         if routes[car_id]:
             near = min(routes[car_id], key=lambda point: abs((point["ts"] - stamp).total_seconds()))
             fields.update(lat=near["lat"], lon=near["lon"])
-        try:
-            _require_demo_history(positions, car_id, protect_alerts=True)
-        except RealPositionPresent:
-            continue
         alerts.update(alert["id"], fields)
         moved += 1
     return moved
@@ -239,11 +232,12 @@ def main(argv=None):
     mongo.ensure_indexes()
     repo = PositionRepo()
     now = datetime.now(timezone.utc)
+    seed_car_ids = {car[0] for car in cars}
     if args.refresh:
         cars = refresh_demo_history(repo, cars)
     state = initialize_routes(repo, cars, now, args.minutes, set(args.offline), protect_alerts=args.refresh)
     if args.refresh and not args.keep_alerts:
-        moved = retime_seeded_alerts(args.minutes, now, set(state))
+        moved = retime_seeded_alerts(args.minutes, now, seed_car_ids)
         print(f"Moved {moved} development-seed alerts into the last {args.minutes} minutes.")
     elif not args.refresh:
         print("All existing positions and alert timestamps preserved.")

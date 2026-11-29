@@ -107,6 +107,27 @@ def test_upload_authentication_precedes_audio_checks(client, stores):
     assert not stores[1]
 
 
+@pytest.mark.parametrize("headers", [IOT, CLOUD])
+def test_record_responses_keep_existing_keys_while_internal_history_audit_is_retained(client, stores, headers):
+    response = upload(client)
+    assert response.status_code == 202
+    record_id = response.json()["record_id"]
+    provenance = {"source": "historical-alerts-v1", "prediction_origin": "historical_fixture_not_reinferred",
+                  "fixture_sha256": "a" * 64, "audio_sha256": "b" * 64,
+                  "source_object_key": "historical/original.wav"}
+    records = stores[0].device_data_records
+    records.update_one({"record_id": record_id}, {"$set": {"import_provenance": provenance}})
+    expected_keys = {"record_id", "status", "car_id", "device_id", "clip_id", "content_type", "size_bytes",
+                     "duration_s", "captured_at", "received_timestamp", "processed_at", "trigger", "lat", "lon",
+                     "processed", "attempts", "lease_until", "error", "alert_id", "s3_object_key"}
+    detail = client.get(f"/device-data/{record_id}", headers=headers)
+    listed = client.get("/device-data", headers=headers)
+    assert detail.status_code == listed.status_code == 200
+    assert set(detail.json()) == expected_keys
+    assert set(listed.json()["items"][0]) == expected_keys
+    assert records.find_one({"record_id": record_id})["import_provenance"] == provenance
+
+
 @pytest.mark.parametrize("data,mime,code", [
     (b"garbage", "text/plain", 415),
     (b"garbage", "audio/wav", 422),

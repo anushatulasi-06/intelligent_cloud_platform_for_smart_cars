@@ -301,7 +301,8 @@ class DeploymentGuardTests(unittest.TestCase):
         (self.bin / "uname").chmod(0o755)
         (self.bin / "docker").write_text(
             '#!/bin/sh\nprintf "%s|%s|%s|%s|%s\\n" "$*" "$ALLOW_AWS_DEPLOYMENT" '
-            '"$AWS_COST_ACK" "$AWS_CREDIT_BUDGET_USD" "$COMPOSE_PROFILES" >> "$TEST_MARKER"\n')
+            '"$AWS_COST_ACK" "$AWS_CREDIT_BUDGET_USD" "$COMPOSE_PROFILES" >> "$TEST_MARKER"\n'
+            'if [ "$*" = "compose version --short" ]; then printf "2.29.7\\n"; fi\n')
         consent = {"ALLOW_AWS_DEPLOYMENT": "I_ACCEPT_AWS_RESOURCE_CHANGES",
                    "AWS_COST_ACK": "I_ACCEPT_AWS_USAGE_COSTS", "AWS_CREDIT_BUDGET_USD": "1"}
         result = self.run_script("docker/setup_ec2_docker.sh", consent)
@@ -312,6 +313,42 @@ class DeploymentGuardTests(unittest.TestCase):
         for call in controls:
             self.assertTrue(call.endswith("|I_ACCEPT_AWS_RESOURCE_CHANGES|I_ACCEPT_AWS_USAGE_COSTS|1|"), call)
         self.assertFalse((self.root / "infra/aws/edge.env").exists())
+
+    def test_old_compose_blocks_before_build_or_optional_feed_controls(self):
+        write_settings(self.root / "backend/.env", valid_settings())
+        (self.bin / "sudo").write_text('#!/bin/sh\nexec "$@"\n')
+        (self.bin / "systemctl").write_text('#!/bin/sh\nexit 0\n')
+        (self.bin / "uname").write_text('#!/bin/sh\nprintf "x86_64\\n"\n')
+        (self.bin / "uname").chmod(0o755)
+        (self.bin / "docker").write_text(
+            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$TEST_MARKER"\n'
+            'if [ "$*" = "compose version --short" ]; then printf "2.23.3\\n"; fi\n')
+        result = self.run_script("docker/setup_ec2_docker.sh", {
+            "ALLOW_AWS_DEPLOYMENT": "I_ACCEPT_AWS_RESOURCE_CHANGES",
+            "AWS_COST_ACK": "I_ACCEPT_AWS_USAGE_COSTS", "AWS_CREDIT_BUDGET_USD": "1",
+        })
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Compose 2.24 or newer", result.stderr)
+        calls = self.marker.read_text()
+        self.assertNotIn("up ", calls)
+        self.assertNotIn("stop ", calls)
+
+    def test_missing_enabled_feed_settings_block_before_install(self):
+        write_settings(self.root / "backend/.env", valid_settings())
+        for installer in ["setup_ec2.sh", "docker/setup_ec2_docker.sh"]:
+            for flag in ["ENABLE_EDGE_DEMO", "ENABLE_DEMO_DATA"]:
+                with self.subTest(installer=installer, flag=flag):
+                    edge_file = self.root / "infra/aws/edge.env"
+                    edge_file.unlink(missing_ok=True)
+                    result = self.run_script(installer, {
+                        "ALLOW_AWS_DEPLOYMENT": "I_ACCEPT_AWS_RESOURCE_CHANGES",
+                        "AWS_COST_ACK": "I_ACCEPT_AWS_USAGE_COSTS", "AWS_CREDIT_BUDGET_USD": "1",
+                        "ALLOW_AWS_DEMO_FEEDS": "I_UNDERSTAND_REQUEST_COSTS", flag: "1",
+                    })
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("fill in your private device keys", result.stderr)
+                    self.assertFalse(self.marker.exists())
+                    self.assertEqual(stat.S_IMODE(edge_file.stat().st_mode), 0o600)
 
     def test_arm_target_is_rejected_before_any_install_or_start(self):
         write_settings(self.root / "backend/.env", valid_settings())
