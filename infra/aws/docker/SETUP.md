@@ -123,6 +123,16 @@ API/frontend-only install can proceed without feed settings; the guard still req
 validates that private file before either feed is enabled
 ([Compose environment-file options](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/)).
 
+For a reviewed prebuilt-image transfer, verify the archive checksum and load it on the host
+first. Only in the authorized window, set `USE_PREBUILT_IMAGES=1` plus
+`PREBUILT_BACKEND_IMAGE_ID` and `PREBUILT_FRONTEND_IMAGE_ID` to the independently recorded full
+`sha256:<64 lowercase hexadecimal characters>` IDs. Retain the fixed tags
+`autosound-backend:aws` and `autosound-frontend:aws`. Pass those variables on every setup run,
+including feed startup. The guarded installer verifies both loaded tag IDs before feed controls
+and uses `up --no-build --pull never -d`; missing/mismatched images fail with no fallback build
+or image pull. Omitting the flag retains the normal build path. Consent, production settings,
+CA staging and feed guards still apply; transferring images does not authorize AWS usage.
+
 This installs/builds dependencies, migrates the schema and starts **API + frontend only**.
 No public demo users, historical alerts, camera feed or position feed are created. With a new
 empty database, initialize private accounts, cars, devices, alert types and the trained model.

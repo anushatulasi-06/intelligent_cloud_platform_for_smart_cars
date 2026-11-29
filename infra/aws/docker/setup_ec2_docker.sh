@@ -15,6 +15,8 @@
 #   SKIP_SEED=1         default: no public demo users; bootstrap private accounts afterwards
 #   ENABLE_EDGE_DEMO=1  also run the local edge client (C2 Simulator live without CARLA)
 #   ENABLE_DEMO_DATA=1  also run scripts/demo_data.py --live (moving cars on Map/Tracking)
+#   USE_PREBUILT_IMAGES=1  use loaded fixed tags only after their full image IDs match both
+#                         PREBUILT_BACKEND_IMAGE_ID and PREBUILT_FRONTEND_IMAGE_ID
 #   Both demo feeds read infra/aws/edge.env (created from edge.env.example on first use).
 set -euo pipefail
 
@@ -27,6 +29,20 @@ log() { printf '\n==> %s\n' "$*"; }
 source "$REPO_DIR/infra/aws/deployment_guard.sh"
 require_aws_deployment_consent
 require_aws_demo_consent
+
+use_prebuilt_images="${USE_PREBUILT_IMAGES-0}"
+if [ "$use_prebuilt_images" != 0 ] && [ "$use_prebuilt_images" != 1 ]; then
+  echo "USE_PREBUILT_IMAGES must be 0 or 1." >&2
+  exit 1
+fi
+if [ "$use_prebuilt_images" = 1 ]; then
+  for variable in PREBUILT_BACKEND_IMAGE_ID PREBUILT_FRONTEND_IMAGE_ID; do
+    if ! [[ "${!variable:-}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+      echo "$variable must contain an expected full sha256 image ID for prebuilt mode." >&2
+      exit 1
+    fi
+  done
+fi
 
 ENV_FILE="$REPO_DIR/backend/.env"
 if [ ! -f "$ENV_FILE" ]; then
@@ -46,6 +62,18 @@ if ! command -v docker >/dev/null; then
 fi
 sudo systemctl enable --now docker
 
+if [ "$use_prebuilt_images" = 1 ]; then
+  for image in autosound-backend:aws:PREBUILT_BACKEND_IMAGE_ID autosound-frontend:aws:PREBUILT_FRONTEND_IMAGE_ID; do
+    variable="${image##*:}"
+    tag="${image%:*}"
+    if ! actual_image_id="$(sudo docker image inspect --format '{{.Id}}' "$tag" 2>/dev/null)" ||
+       [ "$actual_image_id" != "${!variable}" ]; then
+      echo "Prebuilt image missing or ID mismatch for $tag; load the reviewed image before retrying. No fallback build/pull is allowed." >&2
+      exit 1
+    fi
+  done
+fi
+
 plugins=/usr/local/lib/docker/cli-plugins
 if ! sudo docker compose version >/dev/null 2>&1; then
   log "Docker Compose plugin $COMPOSE_VERSION"
@@ -64,7 +92,7 @@ match = re.fullmatch(r"v?(\d+)\.(\d+)\.\d+(?:[-+].*)?", sys.argv[1].strip())
 if not match or tuple(map(int, match.groups())) < (2, 24):
     raise SystemExit("Docker Compose 2.24 or newer is required; upgrade it before rerunning setup.")
 PY
-if ! sudo docker buildx version >/dev/null 2>&1; then
+if [ "$use_prebuilt_images" != 1 ] && ! sudo docker buildx version >/dev/null 2>&1; then
   log "Docker Buildx plugin $BUILDX_VERSION (used by compose build)"
   sudo mkdir -p "$plugins"
   sudo curl -fsSL -o "$plugins/docker-buildx" \
@@ -77,7 +105,11 @@ profiles=()
 [ "${ENABLE_DEMO_DATA:-0}" = "1" ] && profiles+=(demo-data)
 COMPOSE_PROFILES="$(IFS=,; echo "${profiles[*]:-}")"
 
-log "Build and start (profiles: ${COMPOSE_PROFILES:-none}). The first build downloads torch and takes several minutes."
+if [ "$use_prebuilt_images" = 1 ]; then
+  log "Start verified prebuilt images (profiles: ${COMPOSE_PROFILES:-none}); image builds and pulls are disabled."
+else
+  log "Build and start (profiles: ${COMPOSE_PROFILES:-none}). The first build downloads torch and takes several minutes."
+fi
 # Stop previously enabled optional feeds when not explicitly requested now. Compose `up`
 # without their profiles would otherwise leave existing containers running.
 for feed in edge-demo:ENABLE_EDGE_DEMO demo-data:ENABLE_DEMO_DATA; do
@@ -86,7 +118,11 @@ for feed in edge-demo:ENABLE_EDGE_DEMO demo-data:ENABLE_DEMO_DATA; do
     run_aws_compose stop "${feed%%:*}"
   fi
 done
-run_aws_compose up --build -d
+if [ "$use_prebuilt_images" = 1 ]; then
+  run_aws_compose up --no-build --pull never -d
+else
+  run_aws_compose up --build -d
+fi
 
 log "Health check"
 for _ in $(seq 1 60); do

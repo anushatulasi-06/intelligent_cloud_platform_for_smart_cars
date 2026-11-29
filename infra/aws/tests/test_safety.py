@@ -333,6 +333,93 @@ class DeploymentGuardTests(unittest.TestCase):
         self.assertNotIn("up ", calls)
         self.assertNotIn("stop ", calls)
 
+    def prebuilt_test_environment(self):
+        """Exercise actual installer decisions with local command fakes only."""
+        write_settings(self.root / "backend/.env", valid_settings())
+        (self.bin / "sudo").write_text('#!/bin/sh\nexec "$@"\n')
+        (self.bin / "systemctl").write_text('#!/bin/sh\nexit 0\n')
+        (self.bin / "curl").write_text('#!/bin/sh\nprintf "{}"\n')
+        (self.bin / "uname").write_text('#!/bin/sh\nprintf "x86_64\\n"\n')
+        (self.bin / "uname").chmod(0o755)
+        (self.bin / "docker").write_text(
+            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$TEST_MARKER"\n'
+            'case "$*" in\n'
+            '  "compose version --short") printf "2.29.7\\n" ;;\n'
+            '  "image inspect --format {{.Id}} autosound-backend:aws")\n'
+            '    [ "$TEST_MISSING_IMAGE" != backend ] || exit 1\n'
+            '    printf "%s\\n" "$TEST_LOADED_BACKEND_IMAGE_ID" ;;\n'
+            '  "image inspect --format {{.Id}} autosound-frontend:aws")\n'
+            '    [ "$TEST_MISSING_IMAGE" != frontend ] || exit 1\n'
+            '    printf "%s\\n" "$TEST_LOADED_FRONTEND_IMAGE_ID" ;;\n'
+            'esac\n')
+        return {
+            "ALLOW_AWS_DEPLOYMENT": "I_ACCEPT_AWS_RESOURCE_CHANGES",
+            "AWS_COST_ACK": "I_ACCEPT_AWS_USAGE_COSTS", "AWS_CREDIT_BUDGET_USD": "2",
+            "USE_PREBUILT_IMAGES": "1",
+            "PREBUILT_BACKEND_IMAGE_ID": "sha256:" + "a" * 64,
+            "PREBUILT_FRONTEND_IMAGE_ID": "sha256:" + "b" * 64,
+            "TEST_LOADED_BACKEND_IMAGE_ID": "sha256:" + "a" * 64,
+            "TEST_LOADED_FRONTEND_IMAGE_ID": "sha256:" + "b" * 64,
+        }
+
+    def test_invalid_prebuilt_flag_fails_before_external_commands(self):
+        env = self.prebuilt_test_environment()
+        for flag in ["", "true", "2", "01"]:
+            with self.subTest(flag=flag):
+                result = self.run_script("docker/setup_ec2_docker.sh", {**env, "USE_PREBUILT_IMAGES": flag})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("USE_PREBUILT_IMAGES must be 0 or 1", result.stderr)
+                self.assertFalse(self.marker.exists())
+
+    def test_prebuilt_ids_must_be_full_lowercase_sha256_before_external_commands(self):
+        env = self.prebuilt_test_environment()
+        for variable in ["PREBUILT_BACKEND_IMAGE_ID", "PREBUILT_FRONTEND_IMAGE_ID"]:
+            for value in [None, "", "sha256:abc", "sha256:" + "A" * 64,
+                          "sha256:" + "a" * 65, "autosound-backend:aws", "sha256:" + "a" * 64 + "\n"]:
+                with self.subTest(variable=variable, value=value):
+                    additions = dict(env)
+                    if value is None:
+                        additions.pop(variable)
+                    else:
+                        additions[variable] = value
+                    result = self.run_script("docker/setup_ec2_docker.sh", additions)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(variable + " must contain an expected full sha256 image ID", result.stderr)
+                    self.assertFalse(self.marker.exists())
+
+    def test_prebuilt_loaded_images_start_without_build_or_pull(self):
+        result = self.run_script("docker/setup_ec2_docker.sh", self.prebuilt_test_environment())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.marker.read_text().splitlines()
+        expected = "up --no-build --pull never -d"
+        self.assertEqual(sum(expected in call for call in calls), 1)
+        self.assertFalse(any("up --build" in call or "buildx" in call for call in calls))
+        inspect_last = max(index for index, call in enumerate(calls) if call.startswith("image inspect "))
+        controls = [index for index, call in enumerate(calls) if "stop " in call or expected in call]
+        self.assertEqual(len(controls), 3)
+        self.assertTrue(all(index > inspect_last for index in controls))
+        self.assertFalse((self.root / "infra/aws/edge.env").exists())
+
+    def test_missing_or_mismatched_prebuilt_images_fail_before_feed_controls(self):
+        env = self.prebuilt_test_environment()
+        for service in ["backend", "frontend"]:
+            for missing in [False, True]:
+                with self.subTest(service=service, missing=missing):
+                    self.marker.unlink(missing_ok=True)
+                    additions = dict(env)
+                    if missing:
+                        additions["TEST_MISSING_IMAGE"] = service
+                    else:
+                        additions[f"TEST_LOADED_{service.upper()}_IMAGE_ID"] = "sha256:" + "c" * 64
+                    result = self.run_script("docker/setup_ec2_docker.sh", additions)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Prebuilt image missing or ID mismatch for autosound-" + service + ":aws", result.stderr)
+                    calls = self.marker.read_text()
+                    self.assertNotIn("stop ", calls)
+                    self.assertNotIn("up ", calls)
+                    self.assertNotIn("buildx", calls)
+                    self.assertNotIn("pull ", calls)
+
     def test_missing_enabled_feed_settings_block_before_install(self):
         write_settings(self.root / "backend/.env", valid_settings())
         for installer in ["setup_ec2.sh", "docker/setup_ec2_docker.sh"]:
