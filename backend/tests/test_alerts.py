@@ -142,6 +142,24 @@ def test_list_item_shape(client, ids):
     assert "probs" not in item and "s3_object_key" not in item
 
 
+@pytest.mark.parametrize("headers", [OWNER_A, STAFF])
+def test_internal_history_audit_does_not_change_alert_response_keys(client, ids, mdb, headers):
+    provenance = {"source": "historical-alerts-v1", "prediction_origin": "historical_fixture_not_reinferred",
+                  "fixture_sha256": "a" * 64, "audio_sha256": "b" * 64,
+                  "source_object_key": "historical/original.wav"}
+    mdb.alerts.update_one({"_id": ObjectId(ids[0])}, {"$set": {"import_provenance": provenance}})
+    list_keys = {"id", "record_id", "car_id", "device_id", "sound_type", "confidence", "is_anomaly",
+                 "severity", "status", "timestamp"}
+    detail_keys = list_keys | {"probs", "model_version", "lat", "lon", "s3_object_key", "acknowledged_by",
+                               "acknowledged_at", "resolved_by", "resolved_at", "resolution_note"}
+    listed = next(row for row in client.get("/alerts", headers=headers).json()["items"] if row["id"] == ids[0])
+    assert set(listed) == list_keys
+    assert set(client.get(f"/alerts/{ids[0]}", headers=headers).json()) == detail_keys
+    updated = client.put(f"/alerts/{ids[0]}", headers=headers, json={"status": "acknowledged"})
+    assert updated.status_code == 200 and set(updated.json()) == detail_keys
+    assert mdb.alerts.find_one({"_id": ObjectId(ids[0])})["import_provenance"] == provenance
+
+
 @pytest.mark.parametrize("query,expected", [
     ("status=new", 3), ("severity=high", 2), ("sound_type=emergency", 2), ("is_anomaly=true", 2),
     ("is_anomaly=false", 4), ("car_id=11", 2),
