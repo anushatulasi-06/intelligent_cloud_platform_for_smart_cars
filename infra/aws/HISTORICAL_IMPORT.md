@@ -94,23 +94,12 @@ One complete historical verification phase performs 75 authenticated audio downl
 (Cloud Staff, IoT Staff and the correct owner), streaming **639,020,388 bytes** with bounded
 memory. Three phases stream about 1.92 GB; allow for this in later cloud transfer planning.
 
-The optional team recorder shows Group 8's C1–C5 workflow, short historical samples and all
-five audible replay events, without individual credits. The current recording,
-[CMPE281_Group8_C1-C5_Local_Demo.mp4](../../docs/team-demo/CMPE281_Group8_C1-C5_Local_Demo.mp4),
-passed at 275.80 seconds with 32 scenes and eight audible plays. It includes saved F4
-registration, F6, the alerts drawer and F12 Ack/Resolve. See
-[the readiness checklist](AWS_TEST_READINESS.md) for source/runtime and AWS limits.
-
 The **prior November 28 rehearsal** passed with 232.28 seconds, 26 scenes, five new replay
 records and eight audible plays under `outputs/aws-readiness-nov28/recording-rehearsal-release/`.
-It reflects the earlier source/UI, not the current team recording. Its historical verification
+It reflects the earlier source/UI. Its historical verification
 and cleanup passed. Native backup UI uses simulated dumps, separate from production-image
 genuine restore checks. All 25 files are independently verified; recordings use representative
 samples rather than playing all five 21-minute clips.
-The current team recording explicitly identifies the local environment. Authentication and sensitive
-dialogs are covered before recording; only selected application audio is captured, with no
-desktop or microphone capture. The actual AWS trial/tunnel video remains a later task after
-explicit authorization. SES delivery remains untested until that authorized setup.
 
 ## Prior verified local checkpoint
 

@@ -32,14 +32,7 @@ restores, source-preservation checks, historical audio checks and refresh before
 Both phases retimed all 25 original seed alerts; the second included all seven on replay car 1
 while preserving its entire position history and six non-seed alerts.
 
-The new **275.80-second Group 8 team demo** passed: 32 scenes, five fresh model-linked replay
-results and eight audible app-audio plays. F4 actually saves a disposable device with its key
-concealed; F6, the new-alerts drawer and F12 Ack/Resolve are included. Full media decode,
-audio timing, privacy checks, post-recording historical checks and owned-resource cleanup
-passed. This is the corrected review-branch take, not a claim that main has been merged.
-
-Review the [team MP4](../../docs/team-demo/CMPE281_Group8_C1-C5_Local_Demo.mp4) and
-[sanitized current results](evidence/team-review-nov28.json). Full local logs/JUnit, original
+Review the [sanitized current results](evidence/team-review-nov28.json). Full local logs/JUnit, original
 capture and privacy-review frames are under `outputs/team-review-nov28/`.
 
 The production test image overlays the current backend on the previously tested, locally
@@ -308,21 +301,6 @@ F13 linkage, model administration, database/storage/backup and real recovery evi
 individual grading belong in separate individual materials. Hide passwords, device keys, private settings,
 bootstrap bundles, personal addresses, account identifiers and signed URLs before capture.
 Recording the tested code/unit output briefly is recommended while the grading question is open.
-The current local team demonstration saves a disposable F4 device with its one-time key
-concealed, shows F6 and the alerts drawer, and uses real F12 Ack/Resolve controls. It uses the
-common title **CMPE 281 Group 8 · Intelligent Cloud Platform for Smart Cars · C1–C5** without
-individual ownership credits. Its opening, captions, filename and result identify local
-services and recorded CARLA inputs. Authentication and credential dialogs remain hidden.
-
-The verified export is [CMPE281_Group8_C1-C5_Local_Demo.mp4](../../docs/team-demo/CMPE281_Group8_C1-C5_Local_Demo.mp4):
-275.80 seconds, 32 scenes, five fresh replay/model results and eight audible app-audio plays.
-The backup UI is explicitly simulated; the separate current production-runtime test proves
-genuine recovery. The older 232.28-second individual take remains archived as prior evidence.
-After Anusha merges, confirm the merged application tree matches this tested tree; record
-again if the merge changes behavior. The actual AWS/tunnel recording is still pending and
-must use the same team title with an actual AWS environment label. Do not relabel this local
-MP4. OBS/FFmpeg/FFprobe are installed; actual AWS window/audio/narration setup still needs its
-short authorized preflight. No exact presentation start/end time is supplied yet.
 
 | Save with the final team package | Purpose/status |
 |---|---|

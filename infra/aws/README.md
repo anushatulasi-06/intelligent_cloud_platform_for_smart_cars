@@ -184,10 +184,7 @@ present. Keep paths/manifests/audio/private credentials out of commits.
 The current November 28 native run passed **757 backend tests** (10 PostgreSQL tests skipped
 there), all **10 PostgreSQL migration tests** separately, and **43 offline infrastructure
 tests**. The current-code production runtime also passed 757 tests (10 skipped), real local
-PostgreSQL/MongoDB backup/restore and all-25 refresh before/after replay. The current neutral
-Group 8 recording passed 275.80 seconds, 32 scenes and eight audible plays, including F4 save,
-F6, the alerts drawer and F12 Ack/Resolve. Review the
-[team MP4](../../docs/team-demo/CMPE281_Group8_C1-C5_Local_Demo.mp4),
+PostgreSQL/MongoDB backup/restore and all-25 refresh before/after replay. Review the
 [current evidence](evidence/team-review-nov28.json) and
 [readiness/build-method limits](AWS_TEST_READINESS.md).
 
