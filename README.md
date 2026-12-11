@@ -24,33 +24,29 @@ Roles:
 ## How it works
 
 ```mermaid
-%%{init: {"flowchart": {"rankSpacing": 30, "nodeSpacing": 30, "subGraphTitleMargin": {"top": 4, "bottom": 14}}}}%%
-flowchart TB
-    user["Owner / IoT staff / Cloud staff<br/>browser"]
-    edge["Edge client<br/>CARLA car or local demo"]
-    web["Frontend (React)<br/>C1–C5 pages"]
+%%{init: {"flowchart": {"rankSpacing": 40, "nodeSpacing": 25}}}%%
+flowchart LR
+    browser["Web browser<br/>owners, IoT staff, cloud staff"]
+    edge["Edge client<br/>CARLA car · uploads audio clips"]
 
-    subgraph api["Backend (FastAPI, one process)"]
+    subgraph aws["AWS cloud · us-west-2 (Oregon)"]
         direction LR
-        rest["C1–C5 REST API"]
-        worker["C3 processing worker<br/>C2 device sweeper"]
-        orch["C4 ML Orchestrator<br/>CNN cnn-v1 on CPU"]
-        rest --> worker --> orch
-    end
-
-    subgraph data["Data and services (C5)"]
-        direction LR
-        pg[("PostgreSQL<br/>users, cars, devices,<br/>commands, config, models, jobs")]
-        mongo[("MongoDB<br/>alerts, records,<br/>positions")]
-        s3[("S3<br/>audio, frames,<br/>backups, archives")]
+        cf["CloudFront<br/>HTTPS · CDN"]
+        fe[("S3<br/>React web app build")]
+        alb["Load balancer<br/>HTTPS · health checks · /api"]
+        ec2["EC2 c7i-flex.large<br/>FastAPI: all five components<br/>C4 orchestrator<br/>CNN sound model (CPU)"]
+        rds[("RDS PostgreSQL<br/>users, cars, devices")]
+        atlas[("MongoDB Atlas<br/>alerts, device records")]
+        s3[("S3<br/>audio clips, backups")]
         ses["SES<br/>alert emails"]
-        pg ~~~ mongo ~~~ s3 ~~~ ses
+        cf --> fe
+        alb --> ec2
+        ec2 --> rds & atlas & s3 & ses
     end
 
-    user -->|loads UI| web
-    web -->|REST + JWT| rest
-    edge -.->|heartbeat · frames · audio| rest
-    api -->|"SQL · documents · objects · email"| data
+    browser --> cf
+    browser -->|API calls| alb
+    edge --> alb
 ```
 
 **One sound, end to end:**
@@ -78,16 +74,6 @@ flowchart TB
 | Fill every page with demo data | [`infra/README.md` → Demo data](infra/README.md#demo-data) |
 | Show real CARLA footage without a GPU | [Replay recorded CARLA scenarios](backend/edge/README.md#replay-recorded-carla-scenarios) |
 | Connect live CARLA | [`infra/README.md` → Edge clients and CARLA](infra/README.md#edge-clients-and-carla) |
-
-Sign in with a seeded account. These are development only; the passwords are public in this
-repository:
-
-| Account | Password | Role |
-|---|---|---|
-| `owner@autosound.dev` | `owner-dev-pass` | owner (cars 1–3) |
-| `owner2@autosound.dev` | `owner2-dev-pass` | owner (car 4) |
-| `iot@autosound.dev` | `iot-dev-pass` | IoT staff |
-| `cloud@autosound.dev` | `cloud-dev-pass` | cloud staff (everything) |
 
 ## Documentation
 
@@ -204,9 +190,9 @@ cd frontend && npm run build       # the frontend has no unit tests; the build m
 The current November 28 native check passed **757 backend tests** (10 PostgreSQL-only tests
 skipped there), all **10 PostgreSQL migration tests** separately, and **43 infrastructure
 tests**. The current-code production runtime also passed **757 tests** (10 skipped), real
-PostgreSQL/MongoDB backup/restore and all-25 refresh before/after replay. The neutral
-[Group 8 C1–C5 team recording](docs/team-demo/CMPE281_Group8_C1-C5_Local_Demo.mp4) passed
-275.80 seconds, 32 scenes and eight audible plays. See the
+PostgreSQL/MongoDB backup/restore and all-25 refresh before/after replay. The
+[Group 8 demo recording](docs/team-demo/Intelligent_Cloud_Platform_Demo.mp4) runs 406.9 seconds
+and shows the final demo on AWS. See the
 [readiness checklist](infra/aws/AWS_TEST_READINESS.md) for evidence and build-method limits.
 Anusha's merge is pending; the authorized AWS credit budget remains **$0**. AWS deployment
 and SES delivery remain unverified.
